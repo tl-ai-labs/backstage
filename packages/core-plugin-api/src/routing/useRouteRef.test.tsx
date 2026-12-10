@@ -14,11 +14,15 @@
  * limitations under the License.
  */
 
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 import { MemoryRouter, Router } from 'react-router-dom';
 import { createVersionedContextForTesting } from '@backstage/version-bridge';
+import { Observable, Observer } from '@backstage/types';
 import {
+  AppLifecycleApi,
+  appLifecycleApiRef,
+  AppLifecyclePhase,
   routeResolutionApiRef,
   RouteResolutionApi,
   RouteFunc,
@@ -215,6 +219,74 @@ describe('useRouteRef', () => {
       });
 
       expect(renderedHook.result.current).toBeUndefined();
+    });
+
+    it('should wait for finalization before throwing or resolving missing routes during bootstrap', () => {
+      let phase: AppLifecyclePhase = 'bootstrap';
+      const subscribers = new Set<Observer<AppLifecyclePhase>>();
+      const observable: Observable<AppLifecyclePhase> = {
+        [Symbol.observable]: () => observable,
+        subscribe: (observerOrNext?: any) => {
+          const observer: Observer<AppLifecyclePhase> =
+            typeof observerOrNext === 'function'
+              ? { next: observerOrNext }
+              : observerOrNext ?? {};
+          subscribers.add(observer);
+          observer.next?.(phase);
+          return {
+            closed: false,
+            unsubscribe: () => {
+              subscribers.delete(observer);
+            },
+          };
+        },
+      };
+      const appLifecycleApi: AppLifecycleApi = {
+        getPhase: () => phase,
+        phase$: () => observable,
+      };
+
+      const routeRef = createRouteRef({ id: 'ref1' });
+      const mockRouteFunc: RouteFunc<any> = jest.fn(() => '/finalized-route');
+      const mockRouteResolutionApi: RouteResolutionApi = {
+        resolve: jest.fn(() =>
+          phase === 'finalized' ? mockRouteFunc : undefined,
+        ),
+      };
+
+      const wrapper = ({ children }: PropsWithChildren<{}>) => (
+        <TestApiProvider
+          apis={[
+            [routeResolutionApiRef, mockRouteResolutionApi],
+            [appLifecycleApiRef, appLifecycleApi],
+          ]}
+        >
+          <MemoryRouter initialEntries={['/my-page']}>{children}</MemoryRouter>
+        </TestApiProvider>
+      );
+
+      const { result, rerender } = renderHook(() => useRouteRef(routeRef), {
+        wrapper,
+      });
+
+      const bootstrapFunc = result.current;
+      expect(bootstrapFunc()).toBe('');
+
+      // Re-rendering during bootstrap keeps a stable function reference
+      rerender();
+      expect(result.current).toBe(bootstrapFunc);
+      expect(mockRouteResolutionApi.resolve).toHaveBeenCalledTimes(1);
+
+      act(() => {
+        phase = 'finalized';
+        for (const subscriber of subscribers) {
+          subscriber.next?.('finalized');
+        }
+      });
+
+      expect(result.current).toBe(mockRouteFunc);
+      expect(result.current()).toBe('/finalized-route');
+      expect(mockRouteResolutionApi.resolve).toHaveBeenCalledTimes(2);
     });
   });
 });

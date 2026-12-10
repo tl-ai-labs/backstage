@@ -14,13 +14,16 @@
  * limitations under the License.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { matchRoutes, useLocation } from 'react-router-dom';
 import { useVersionedContext } from '@backstage/version-bridge';
 import {
+  AppLifecyclePhase,
+  appLifecycleApiRef,
   RouteResolutionApi,
   routeResolutionApiRef,
   useApi,
+  useApiHolder,
 } from '@backstage/frontend-plugin-api';
 import {
   AnyParams,
@@ -29,6 +32,8 @@ import {
   RouteRef,
   SubRouteRef,
 } from './types';
+
+const emptyRouteFunc: RouteFunc<any> = () => '';
 
 /**
  * @internal
@@ -49,6 +54,39 @@ function useRouteResolutionApi(): RouteResolutionApi | undefined {
   } catch {
     return undefined;
   }
+}
+
+function useAppLifecyclePhase(): AppLifecyclePhase {
+  const apiHolder = useApiHolder();
+  const appLifecycleApi = apiHolder.get(appLifecycleApiRef);
+
+  const [phase, setPhase] = useState<AppLifecyclePhase>(
+    () => appLifecycleApi?.getPhase() ?? 'finalized',
+  );
+
+  useEffect(() => {
+    if (!appLifecycleApi) {
+      return undefined;
+    }
+
+    const currentPhase = appLifecycleApi.getPhase();
+    setPhase(prev => (prev === currentPhase ? prev : currentPhase));
+    if (currentPhase === 'finalized') {
+      return undefined;
+    }
+
+    const subscription = appLifecycleApi.phase$().subscribe({
+      next(nextPhase) {
+        setPhase(prev => (prev === nextPhase ? prev : nextPhase));
+      },
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [appLifecycleApi]);
+
+  return phase;
 }
 
 /**
@@ -100,6 +138,7 @@ export function useRouteRef<Params extends AnyParams>(
 ): RouteFunc<Params> | undefined {
   const { pathname } = useLocation();
   const routeResolutionApi = useRouteResolutionApi();
+  const lifecyclePhase = useAppLifecyclePhase();
   const versionedContext = useVersionedContext<{ 1: RouteResolver }>(
     'routing-context',
   );
@@ -118,7 +157,8 @@ export function useRouteRef<Params extends AnyParams>(
     } catch {
       return null;
     }
-  }, [routeResolutionApi, routeRef, pathname]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeResolutionApi, routeRef, pathname, lifecyclePhase]);
 
   const legacyRouteFunc = useMemo(
     () => resolver && resolver.resolve(routeRef, { pathname }),
@@ -128,6 +168,9 @@ export function useRouteRef<Params extends AnyParams>(
   if (newRouteFunc !== null) {
     const isOptional = 'optional' in routeRef && routeRef.optional;
     if (!newRouteFunc && !isOptional) {
+      if (lifecyclePhase === 'bootstrap') {
+        return emptyRouteFunc;
+      }
       throw new Error(`No path for ${routeRef}`);
     }
     return newRouteFunc;

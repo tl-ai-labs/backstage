@@ -17,6 +17,9 @@
 import {
   AnyApiFactory,
   ApiHolder,
+  AppLifecycleApi,
+  appLifecycleApiRef,
+  AppLifecyclePhase,
   AppTree,
   AppTreeApi,
   appTreeApiRef,
@@ -35,6 +38,7 @@ import {
   type ExtensionFactoryMiddleware,
   type IdentityApi,
 } from '@backstage/frontend-plugin-api';
+import { Observable, Observer, Subscription } from '@backstage/types';
 import { matchRoutes } from 'react-router-dom';
 // eslint-disable-next-line @backstage/no-relative-monorepo-imports
 import { AppIdentityProxy } from '../../../core-app-api/src/apis/implementations/IdentityApi/AppIdentityProxy';
@@ -197,6 +201,64 @@ export class PreparedAppIdentityProxy extends AppIdentityProxy {
   }
 }
 
+export class AppLifecycleApiImpl implements AppLifecycleApi {
+  #phase: AppLifecyclePhase = 'bootstrap';
+  readonly #subscribers = new Set<Observer<AppLifecyclePhase>>();
+  readonly #observable: Observable<AppLifecyclePhase>;
+
+  constructor() {
+    this.#observable = {
+      [Symbol.observable]: () => this.#observable,
+      subscribe: (
+        observerOrNext?:
+          | Observer<AppLifecyclePhase>
+          | ((value: AppLifecyclePhase) => void),
+        onError?: (error: Error) => void,
+        onComplete?: () => void,
+      ): Subscription => {
+        const observer: Observer<AppLifecyclePhase> =
+          typeof observerOrNext === 'function'
+            ? { next: observerOrNext, error: onError, complete: onComplete }
+            : observerOrNext ?? {};
+
+        let closed = false;
+        this.#subscribers.add(observer);
+        observer.next?.(this.#phase);
+
+        return {
+          get closed() {
+            return closed;
+          },
+          unsubscribe: () => {
+            if (!closed) {
+              closed = true;
+              this.#subscribers.delete(observer);
+            }
+          },
+        };
+      },
+    };
+  }
+
+  getPhase(): AppLifecyclePhase {
+    return this.#phase;
+  }
+
+  phase$(): Observable<AppLifecyclePhase> {
+    return this.#observable;
+  }
+
+  setPhase(phase: AppLifecyclePhase) {
+    if (this.#phase === phase) {
+      return;
+    }
+    this.#phase = phase;
+    for (const subscriber of Array.from(this.#subscribers)) {
+      subscriber.next?.(phase);
+    }
+  }
+}
+
 export function createPhaseApis(options: {
   tree: AppTree;
   config: ConfigApi;
@@ -207,6 +269,7 @@ export function createPhaseApis(options: {
   routeBindings: Map<ExternalRouteRef, RouteRef | SubRouteRef>;
   staticFactories: AnyApiFactory[];
 }) {
+  const appLifecycleApi = new AppLifecycleApiImpl();
   const appTreeApi = new AppTreeApiProxy(options.tree, options.appBasePath);
   const routeResolutionApi = new RouteResolutionApiProxy(
     options.routeBindings,
@@ -215,6 +278,7 @@ export function createPhaseApis(options: {
   const identityProxy = new PreparedAppIdentityProxy();
   const phaseApiRegistry = new FrontendApiRegistry();
   phaseApiRegistry.registerAll([
+    createApiFactory(appLifecycleApiRef, appLifecycleApi),
     createApiFactory(appTreeApiRef, appTreeApi),
     ...(options.includeConfigApi
       ? [createApiFactory(configApiRef, options.config)]
@@ -232,6 +296,7 @@ export function createPhaseApis(options: {
 
   return {
     apis,
+    appLifecycleApi,
     routeResolutionApi,
     appTreeApi,
     identityApiProxy: identityProxy,

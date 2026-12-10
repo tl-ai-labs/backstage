@@ -14,16 +14,22 @@
  * limitations under the License.
  */
 
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 import { MemoryRouter, Router } from 'react-router-dom';
 import { createVersionedContextForTesting } from '@backstage/version-bridge';
+import { Observable, Observer } from '@backstage/types';
 import { useRouteRef } from './useRouteRef';
 import { createRouteRef } from './RouteRef';
 import { createSubRouteRef } from './SubRouteRef';
 import { createBrowserHistory } from 'history';
 import { TestApiProvider } from '@backstage/test-utils';
-import { routeResolutionApiRef } from '../apis';
+import {
+  AppLifecycleApi,
+  appLifecycleApiRef,
+  AppLifecyclePhase,
+  routeResolutionApiRef,
+} from '../apis';
 
 describe('v1 consumer', () => {
   const context = createVersionedContextForTesting('routing-context');
@@ -205,5 +211,63 @@ describe('v1 consumer', () => {
     rerender();
 
     expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-resolves once when the app lifecycle transitions from bootstrap to finalized', () => {
+    let phase: AppLifecyclePhase = 'bootstrap';
+    const subscribers = new Set<Observer<AppLifecyclePhase>>();
+    const observable: Observable<AppLifecyclePhase> = {
+      [Symbol.observable]: () => observable,
+      subscribe: (observerOrNext?: any) => {
+        const observer: Observer<AppLifecyclePhase> =
+          typeof observerOrNext === 'function'
+            ? { next: observerOrNext }
+            : observerOrNext ?? {};
+        subscribers.add(observer);
+        observer.next?.(phase);
+        return {
+          closed: false,
+          unsubscribe: () => {
+            subscribers.delete(observer);
+          },
+        };
+      },
+    };
+    const appLifecycleApi: AppLifecycleApi = {
+      getPhase: () => phase,
+      phase$: () => observable,
+    };
+
+    const resolve = jest.fn(() =>
+      phase === 'finalized' ? () => '/hello' : undefined,
+    );
+    const routeResolutionApi = { resolve };
+    const routeRef = createRouteRef();
+
+    const { result } = renderHook(() => useRouteRef(routeRef), {
+      wrapper: ({ children }: PropsWithChildren<{}>) => (
+        <TestApiProvider
+          apis={[
+            [routeResolutionApiRef, routeResolutionApi],
+            [appLifecycleApiRef, appLifecycleApi],
+          ]}
+        >
+          <MemoryRouter initialEntries={['/my-page']} children={children} />
+        </TestApiProvider>
+      ),
+    });
+
+    expect(result.current).toBeUndefined();
+    expect(resolve).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      phase = 'finalized';
+      for (const subscriber of subscribers) {
+        subscriber.next?.('finalized');
+      }
+    });
+
+    expect(result.current?.()).toBe('/hello');
+    expect(resolve).toHaveBeenCalledTimes(2);
   });
 });
