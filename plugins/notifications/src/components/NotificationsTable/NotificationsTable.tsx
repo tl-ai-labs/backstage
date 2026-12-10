@@ -62,6 +62,7 @@ export type NotificationsTableProps = Pick<
   onUpdate: () => void;
   setContainsText: (search: string) => void;
   pageSize: number;
+  highlightedNotificationId?: string;
 };
 
 /** @public */
@@ -78,6 +79,7 @@ export const NotificationsTable = ({
   page,
   pageSize,
   totalCount,
+  highlightedNotificationId,
 }: NotificationsTableProps) => {
   const { t } = useTranslationRef(notificationsTranslationRef);
   const notificationsApi = useApi(notificationsApiRef);
@@ -197,9 +199,16 @@ export const NotificationsTable = ({
           true /* Keep sorting&filtering on backend due to pagination. */,
         cellStyle: { paddingLeft: 0 },
         render: (notification: Notification) => {
+          const isHighlighted = highlightedNotificationId === notification.id;
           // Compact content
           return (
-            <Flex gap="4" align="center">
+            <Flex
+              gap="4"
+              align="center"
+              className={isHighlighted ? styles.highlightedItem : undefined}
+              aria-current={isHighlighted ? 'true' : undefined}
+              data-highlighted={isHighlighted ? 'true' : undefined}
+            >
               <div className={styles.severityItem}>
                 <NotificationIcon notification={notification} />
               </div>
@@ -290,6 +299,7 @@ export const NotificationsTable = ({
     onMarkAllRead,
     onNotificationsSelectChange,
     markAsReadOnLinkOpen,
+    highlightedNotificationId,
   ]);
 
   return (
@@ -303,6 +313,16 @@ export const NotificationsTable = ({
           pageSize,
           header: true,
           sorting: false,
+          rowStyle: (rowData: Notification) =>
+            highlightedNotificationId &&
+            rowData.id === highlightedNotificationId
+              ? {
+                  backgroundColor:
+                    'var(--bui-bg-tint, rgba(25, 118, 210, 0.08))',
+                  boxShadow:
+                    'inset 3px 0 0 0 var(--bui-border-selected, #1976d2)',
+                }
+              : {},
         }}
         title={title}
         onPageChange={onPageChange}

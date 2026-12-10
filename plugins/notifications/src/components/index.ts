@@ -16,4 +16,8 @@
 export * from './NotificationsSideBarItem';
 export * from './NotificationsTable';
 export * from './UserNotificationSettingsCard';
+export {
+  UnreadNotificationsCard,
+  type UnreadNotificationsCardProps,
+} from './UnreadNotificationsCard';
 export type { NotificationsPageProps } from './NotificationsPage';
