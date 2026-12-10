@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 import { MemoryRouter, Router } from 'react-router-dom';
 import { createVersionedContextForTesting } from '@backstage/version-bridge';
@@ -215,6 +215,52 @@ describe('useRouteRef', () => {
       });
 
       expect(renderedHook.result.current).toBeUndefined();
+    });
+
+    it('should not throw before route resolution is finalized and resolve once finalized', () => {
+      const lifecycleSymbol = Symbol.for(
+        '@backstage/route-resolution-lifecycle',
+      );
+      let finalized = false;
+      let revision = 0;
+      const listeners = new Set<() => void>();
+
+      const routeRef = createRouteRef({ id: 'ref1' });
+      const mockRouteResolutionApi: RouteResolutionApi & {
+        [key: symbol]: unknown;
+      } = {
+        resolve: jest.fn(() => (finalized ? () => '/new-route' : undefined)),
+        [lifecycleSymbol]: {
+          isFinalized: () => finalized,
+          getRevision: () => revision,
+          subscribe: (listener: () => void) => {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+          },
+        },
+      };
+
+      const wrapper = ({ children }: PropsWithChildren<{}>) => (
+        <TestApiProvider
+          apis={[[routeResolutionApiRef, mockRouteResolutionApi]]}
+        >
+          <MemoryRouter initialEntries={['/my-page']}>{children}</MemoryRouter>
+        </TestApiProvider>
+      );
+
+      const { result } = renderHook(() => useRouteRef(routeRef), { wrapper });
+      expect(result.current()).toBe('');
+
+      act(() => {
+        finalized = true;
+        revision += 1;
+        for (const listener of listeners) {
+          listener();
+        }
+        listeners.clear();
+      });
+
+      expect(result.current()).toBe('/new-route');
     });
   });
 });

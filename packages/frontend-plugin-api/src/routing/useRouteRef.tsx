@@ -14,13 +14,38 @@
  * limitations under the License.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnyRouteRefParams } from './types';
 import { RouteRef } from './RouteRef';
 import { SubRouteRef } from './SubRouteRef';
 import { ExternalRouteRef } from './ExternalRouteRef';
-import { RouteFunc, routeResolutionApiRef, useApi } from '../apis';
+import {
+  RouteFunc,
+  RouteResolutionApi,
+  routeResolutionApiRef,
+  useApi,
+} from '../apis';
+
+const ROUTE_RESOLUTION_LIFECYCLE = Symbol.for(
+  '@backstage/route-resolution-lifecycle',
+);
+
+type RouteResolutionLifecycle = {
+  isFinalized(): boolean;
+  getRevision(): number;
+  subscribe(listener: () => void): () => void;
+};
+
+function getRouteResolutionLifecycle(
+  api: RouteResolutionApi,
+): RouteResolutionLifecycle | undefined {
+  return (
+    api as RouteResolutionApi & {
+      [ROUTE_RESOLUTION_LIFECYCLE]?: RouteResolutionLifecycle;
+    }
+  )[ROUTE_RESOLUTION_LIFECYCLE];
+}
 
 /**
  * React hook for constructing URLs to routes.
@@ -28,6 +53,10 @@ import { RouteFunc, routeResolutionApiRef, useApi } from '../apis';
  * @remarks
  *
  * See {@link https://backstage.io/docs/plugins/composability#routing-system}
+ *
+ * During app startup before the app tree has been finalized, routes that have
+ * not yet been mounted resolve to `undefined` and the hook re-renders with the
+ * resolved route function once finalization completes.
  *
  * @param routeRef - The ref to route that should be converted to URL.
  * @returns A function that will in turn return the concrete URL of the `routeRef`, or `undefined` if the route is not available.
@@ -41,10 +70,28 @@ export function useRouteRef<TParams extends AnyRouteRefParams>(
 ): RouteFunc<TParams> | undefined {
   const { pathname } = useLocation();
   const routeResolutionApi = useApi(routeResolutionApiRef);
+  const lifecycle = getRouteResolutionLifecycle(routeResolutionApi);
+  const [revision, setRevision] = useState(() => lifecycle?.getRevision() ?? 0);
+
+  useEffect(() => {
+    if (!lifecycle) {
+      return undefined;
+    }
+
+    setRevision(lifecycle.getRevision());
+    if (lifecycle.isFinalized()) {
+      return undefined;
+    }
+
+    return lifecycle.subscribe(() => {
+      setRevision(lifecycle.getRevision());
+    });
+  }, [lifecycle]);
 
   const routeFunc = useMemo(
     () => routeResolutionApi.resolve(routeRef, { sourcePath: pathname }),
-    [routeResolutionApi, routeRef, pathname],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [routeResolutionApi, routeRef, pathname, revision],
   );
 
   return routeFunc;

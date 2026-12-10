@@ -695,6 +695,7 @@ function finalizeFromSessionState(options: {
     appTreeApi: options.phase.appTreeApi,
     routeRefsById: options.routeRefsById,
     predicateContext: sessionStateData.predicateContext,
+    finalized: true,
   });
 
   const element = options.tree.root.instance?.getData(

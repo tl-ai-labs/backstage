@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { matchRoutes, useLocation } from 'react-router-dom';
 import { useVersionedContext } from '@backstage/version-bridge';
 import {
@@ -29,6 +29,30 @@ import {
   RouteRef,
   SubRouteRef,
 } from './types';
+
+const ROUTE_RESOLUTION_LIFECYCLE = Symbol.for(
+  '@backstage/route-resolution-lifecycle',
+);
+
+type RouteResolutionLifecycle = {
+  isFinalized(): boolean;
+  getRevision(): number;
+  subscribe(listener: () => void): () => void;
+};
+
+function getRouteResolutionLifecycle(
+  api?: RouteResolutionApi,
+): RouteResolutionLifecycle | undefined {
+  return (
+    api as
+      | (RouteResolutionApi & {
+          [ROUTE_RESOLUTION_LIFECYCLE]?: RouteResolutionLifecycle;
+        })
+      | undefined
+  )?.[ROUTE_RESOLUTION_LIFECYCLE];
+}
+
+const pendingRouteFunc = () => '';
 
 /**
  * @internal
@@ -100,6 +124,24 @@ export function useRouteRef<Params extends AnyParams>(
 ): RouteFunc<Params> | undefined {
   const { pathname } = useLocation();
   const routeResolutionApi = useRouteResolutionApi();
+  const lifecycle = getRouteResolutionLifecycle(routeResolutionApi);
+  const [revision, setRevision] = useState(() => lifecycle?.getRevision() ?? 0);
+
+  useEffect(() => {
+    if (!lifecycle) {
+      return undefined;
+    }
+
+    setRevision(lifecycle.getRevision());
+    if (lifecycle.isFinalized()) {
+      return undefined;
+    }
+
+    return lifecycle.subscribe(() => {
+      setRevision(lifecycle.getRevision());
+    });
+  }, [lifecycle]);
+
   const versionedContext = useVersionedContext<{ 1: RouteResolver }>(
     'routing-context',
   );
@@ -118,16 +160,21 @@ export function useRouteRef<Params extends AnyParams>(
     } catch {
       return null;
     }
-  }, [routeResolutionApi, routeRef, pathname]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeResolutionApi, routeRef, pathname, revision]);
 
   const legacyRouteFunc = useMemo(
     () => resolver && resolver.resolve(routeRef, { pathname }),
-    [resolver, routeRef, pathname],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [resolver, routeRef, pathname, revision],
   );
 
   if (newRouteFunc !== null) {
     const isOptional = 'optional' in routeRef && routeRef.optional;
     if (!newRouteFunc && !isOptional) {
+      if (lifecycle && !lifecycle.isFinalized()) {
+        return pendingRouteFunc;
+      }
       throw new Error(`No path for ${routeRef}`);
     }
     return newRouteFunc;
@@ -143,6 +190,9 @@ export function useRouteRef<Params extends AnyParams>(
 
   const isOptional = 'optional' in routeRef && routeRef.optional;
   if (!legacyRouteFunc && !isOptional) {
+    if (lifecycle && !lifecycle.isFinalized()) {
+      return pendingRouteFunc;
+    }
     throw new Error(`No path for ${routeRef}`);
   }
 

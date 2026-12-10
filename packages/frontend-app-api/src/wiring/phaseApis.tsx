@@ -109,13 +109,40 @@ export class AppTreeApiProxy implements AppTreeApi {
   }
 }
 
+const ROUTE_RESOLUTION_LIFECYCLE = Symbol.for(
+  '@backstage/route-resolution-lifecycle',
+);
+
+type RouteResolutionLifecycle = {
+  isFinalized(): boolean;
+  getRevision(): number;
+  subscribe(listener: () => void): () => void;
+};
+
 // Helps delay callers from reaching out to the API before the app tree has been materialized
 export class RouteResolutionApiProxy implements RouteResolutionApi {
   #delegate: RouteResolutionApi | undefined;
   #routeObjects: BackstageRouteObject[] | undefined;
+  #finalized = false;
+  #revision = 0;
+  #listeners = new Set<() => void>();
 
   private readonly routeBindings: Map<ExternalRouteRef, RouteRef | SubRouteRef>;
   private readonly appBasePath: string;
+
+  readonly [ROUTE_RESOLUTION_LIFECYCLE]: RouteResolutionLifecycle = {
+    isFinalized: () => this.#finalized,
+    getRevision: () => this.#revision,
+    subscribe: (listener: () => void) => {
+      if (this.#finalized) {
+        return () => {};
+      }
+      this.#listeners.add(listener);
+      return () => {
+        this.#listeners.delete(listener);
+      };
+    },
+  };
 
   constructor(
     routeBindings: Map<ExternalRouteRef, RouteRef | SubRouteRef>,
@@ -144,6 +171,7 @@ export class RouteResolutionApiProxy implements RouteResolutionApi {
   initialize(
     routeInfo: RouteInfo,
     routeRefsById: Map<string, RouteRef | SubRouteRef>,
+    options?: { finalized?: boolean },
   ) {
     this.#delegate = new RouteResolver(
       routeInfo.routePaths,
@@ -155,6 +183,16 @@ export class RouteResolutionApiProxy implements RouteResolutionApi {
       routeRefsById,
     );
     this.#routeObjects = routeInfo.routeObjects;
+
+    if (options?.finalized && !this.#finalized) {
+      this.#finalized = true;
+      this.#revision += 1;
+      const listeners = Array.from(this.#listeners);
+      this.#listeners.clear();
+      for (const listener of listeners) {
+        listener();
+      }
+    }
 
     return routeInfo;
   }
@@ -250,6 +288,7 @@ export function instantiateAndInitializePhaseTree(options: {
   onMissingApi?(ctx: { node: AppNode; apiRefId: string }): void;
   predicateContext?: ExtensionPredicateContext;
   stopAtAttachment?(ctx: { node: AppNode; input: string }): boolean;
+  finalized?: boolean;
 }) {
   instantiateAppNodeTree(
     options.tree.root,
@@ -274,6 +313,7 @@ export function instantiateAndInitializePhaseTree(options: {
   options.routeResolutionApi.initialize(
     routeInfo,
     options.routeRefsById.routes,
+    { finalized: options.finalized },
   );
   options.appTreeApi.initialize(routeInfo);
 }

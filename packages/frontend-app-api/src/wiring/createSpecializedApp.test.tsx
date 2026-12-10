@@ -22,6 +22,7 @@ import {
   createFrontendPlugin,
   createFrontendModule,
   ApiBlueprint,
+  PageBlueprint,
   createApiRef,
   createRouteRef,
   createExternalRouteRef,
@@ -44,6 +45,8 @@ import {
   featureFlagsApiRef,
   IdentityApi,
   identityApiRef,
+  RouteRef as LegacyRouteRef,
+  useRouteRef as useLegacyRouteRef,
 } from '@backstage/core-plugin-api';
 import { MemoryRouter } from 'react-router-dom';
 import { ApiProvider, ConfigReader } from '@backstage/core-app-api';
@@ -1910,6 +1913,128 @@ describe('createSpecializedApp', () => {
       expect(() => preparedApp.finalize()).toThrow(
         'prepareSpecializedApp requires waiting for the bootstrap app to be ready before calling finalize()',
       );
+    });
+
+    it('should resolve page routes in app root elements after finalization without throwing during bootstrap', async () => {
+      const identityApi = {
+        getProfileInfo: async () => ({ displayName: 'Test User' }),
+        getBackstageIdentity: async () => ({
+          type: 'user' as const,
+          userEntityRef: 'user:default/test-user',
+          ownershipEntityRefs: ['user:default/test-user'],
+        }),
+        getCredentials: async () => ({ token: 'token' }),
+        signOut: async () => {},
+      };
+      const announcementsRouteRef = createRouteRef();
+      let onSignInSuccess: ((identity: IdentityApi) => void) | undefined;
+      let newBannerRenders = 0;
+      let legacyBannerRenders = 0;
+
+      function NewRouteBanner() {
+        newBannerRenders += 1;
+        const routeLink = useRouteRef(announcementsRouteRef);
+        return <div>New Banner: {routeLink ? routeLink() : 'pending'}</div>;
+      }
+
+      function LegacyRouteBanner() {
+        legacyBannerRenders += 1;
+        const routeLink = useLegacyRouteRef(
+          announcementsRouteRef as unknown as LegacyRouteRef<undefined>,
+        );
+        return <div>Legacy Banner: {routeLink() || 'pending'}</div>;
+      }
+
+      const preparedApp = prepareSpecializedApp({
+        features: [
+          appPluginOriginal,
+          createFrontendPlugin({
+            pluginId: 'announcements',
+            routes: {
+              root: announcementsRouteRef,
+            },
+            extensions: [
+              PageBlueprint.make({
+                params: {
+                  path: '/announcements',
+                  routeRef: announcementsRouteRef,
+                  loader: async () => <div>Announcements Page</div>,
+                },
+              }),
+              createExtension({
+                name: 'new-banner',
+                attachTo: { id: 'app/root', input: 'elements' },
+                output: [coreExtensionData.reactElement],
+                factory: () => [
+                  coreExtensionData.reactElement(<NewRouteBanner />),
+                ],
+              }),
+              createExtension({
+                name: 'legacy-banner',
+                attachTo: { id: 'app/root', input: 'elements' },
+                output: [coreExtensionData.reactElement],
+                factory: () => [
+                  coreExtensionData.reactElement(<LegacyRouteBanner />),
+                ],
+              }),
+            ],
+          }),
+          createFrontendModule({
+            pluginId: 'app',
+            extensions: [
+              appPluginOriginal.getExtension('sign-in-page:app').override({
+                factory: () => {
+                  function SignInPage(props: {
+                    onSignInSuccess(identity: IdentityApi): void;
+                  }) {
+                    onSignInSuccess = props.onSignInSuccess;
+                    return <div>Custom Sign In</div>;
+                  }
+
+                  return [signInPageComponentDataRef(SignInPage)];
+                },
+              }),
+            ],
+          }),
+        ],
+      });
+
+      function PreparedAppHarness() {
+        const bootstrapApp = preparedApp.getBootstrapApp();
+        const [finalizedApp, setFinalizedApp] = useState<
+          FinalizedSpecializedApp | undefined
+        >();
+
+        useEffect(() => preparedApp.onFinalized(setFinalizedApp), []);
+
+        return finalizedApp ? finalizedApp.element : bootstrapApp.element;
+      }
+
+      render(<PreparedAppHarness />);
+
+      await expect(
+        screen.findByText('Custom Sign In'),
+      ).resolves.toBeInTheDocument();
+      expect(screen.getByText('New Banner: pending')).toBeInTheDocument();
+      expect(screen.getByText('Legacy Banner: pending')).toBeInTheDocument();
+
+      if (!onSignInSuccess) {
+        throw new Error('Expected sign-in success callback to be captured');
+      }
+      const triggerSignInSuccess = onSignInSuccess;
+      act(() => {
+        triggerSignInSuccess(identityApi);
+      });
+
+      await expect(
+        screen.findByText('New Banner: /announcements'),
+      ).resolves.toBeInTheDocument();
+      await expect(
+        screen.findByText('Legacy Banner: /announcements'),
+      ).resolves.toBeInTheDocument();
+
+      expect(newBannerRenders).toBeLessThanOrEqual(4);
+      expect(legacyBannerRenders).toBeLessThanOrEqual(4);
     });
   });
 });

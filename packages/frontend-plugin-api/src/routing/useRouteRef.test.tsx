@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 import { MemoryRouter, Router } from 'react-router-dom';
 import { createVersionedContextForTesting } from '@backstage/version-bridge';
@@ -205,5 +205,63 @@ describe('v1 consumer', () => {
     rerender();
 
     expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-resolves once when route resolution is finalized without render loops', () => {
+    const lifecycleSymbol = Symbol.for('@backstage/route-resolution-lifecycle');
+    let finalized = false;
+    let revision = 0;
+    const listeners = new Set<() => void>();
+
+    const resolve = jest.fn(() =>
+      finalized ? () => '/announcements' : undefined,
+    );
+    const api = {
+      resolve,
+      [lifecycleSymbol]: {
+        isFinalized: () => finalized,
+        getRevision: () => revision,
+        subscribe: (listener: () => void) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+      },
+    };
+
+    const routeRef = createRouteRef();
+    let renderCount = 0;
+
+    const { result, rerender } = renderHook(
+      () => {
+        renderCount += 1;
+        return useRouteRef(routeRef);
+      },
+      {
+        wrapper: ({ children }: PropsWithChildren<{}>) => (
+          <TestApiProvider apis={[[routeResolutionApiRef, api]]}>
+            <MemoryRouter initialEntries={['/']} children={children} />
+          </TestApiProvider>
+        ),
+      },
+    );
+
+    expect(result.current).toBeUndefined();
+    expect(resolve).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      finalized = true;
+      revision += 1;
+      for (const listener of listeners) {
+        listener();
+      }
+      listeners.clear();
+    });
+
+    expect(result.current?.()).toBe('/announcements');
+    expect(resolve).toHaveBeenCalledTimes(2);
+
+    rerender();
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(renderCount).toBeLessThanOrEqual(4);
   });
 });
