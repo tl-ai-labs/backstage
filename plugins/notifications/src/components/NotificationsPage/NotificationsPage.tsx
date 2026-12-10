@@ -15,6 +15,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import throttle from 'lodash/throttle';
 import {
   Content,
@@ -47,6 +48,7 @@ import {
   GetTopicsResponse,
 } from '../../api';
 import {
+  Notification,
   NotificationSeverity,
   NotificationStatus,
 } from '@backstage/plugin-notifications-common';
@@ -80,6 +82,9 @@ function NotificationsPageContent(
     headerVariant,
   } = props;
 
+  const [searchParams] = useSearchParams();
+  const highlightedId = searchParams.get('id') ?? undefined;
+
   const [refresh, setRefresh] = useState(false);
   const { lastSignal } = useSignal('notifications');
   const [unreadOnly, setUnreadOnly] = useState<boolean | undefined>(true);
@@ -93,7 +98,12 @@ function NotificationsPageContent(
   const [topic, setTopic] = useState<string>();
 
   const { error, value, retry, loading } = useNotificationsApi<
-    [GetNotificationsResponse, NotificationStatus, GetTopicsResponse]
+    [
+      GetNotificationsResponse,
+      NotificationStatus,
+      GetTopicsResponse,
+      Notification | undefined,
+    ]
   >(
     api => {
       const options: GetNotificationsOptions = {
@@ -125,6 +135,9 @@ function NotificationsPageContent(
         api.getNotifications(options),
         api.getStatus(),
         api.getTopics(options),
+        highlightedId
+          ? api.getNotification(highlightedId).catch(() => undefined)
+          : Promise.resolve(undefined),
       ]);
     },
     [
@@ -137,6 +150,7 @@ function NotificationsPageContent(
       saved,
       severity,
       topic,
+      highlightedId,
     ],
   );
 
@@ -162,11 +176,25 @@ function NotificationsPageContent(
     throttledSetRefresh(true);
   };
 
+  const fetchedNotifications = value?.[0]?.notifications;
+  const highlightedNotification = value?.[3];
+  const notifications = useMemo(() => {
+    if (!fetchedNotifications) {
+      return fetchedNotifications;
+    }
+    if (
+      highlightedNotification &&
+      !fetchedNotifications.some(n => n.id === highlightedNotification.id)
+    ) {
+      return [highlightedNotification, ...fetchedNotifications];
+    }
+    return fetchedNotifications;
+  }, [fetchedNotifications, highlightedNotification]);
+
   if (error) {
     return <ResponseErrorPanel error={error} />;
   }
 
-  const notifications = value?.[0]?.notifications;
   const totalCount = value?.[0]?.totalCount;
   const isUnread = !!value?.[1]?.unread;
   const allTopics = value?.[2]?.topics;
@@ -222,6 +250,7 @@ function NotificationsPageContent(
             page={pageNumber}
             pageSize={pageSize}
             totalCount={totalCount}
+            highlightedNotificationId={highlightedId}
           />
         </Grid.Item>
       </Grid.Root>

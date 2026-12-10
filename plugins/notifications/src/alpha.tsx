@@ -22,6 +22,7 @@ import {
   fetchApiRef,
 } from '@backstage/frontend-plugin-api';
 import { RiNotification3Line } from '@remixicon/react';
+import { HomePageWidgetBlueprint } from '@backstage/plugin-home-react/alpha';
 import { rootRouteRef } from './routes';
 import { NotificationsClient, notificationsApiRef } from './api';
 
@@ -46,6 +47,23 @@ const api = ApiBlueprint.make({
     }),
 });
 
+const homePageUnreadNotificationsWidget = HomePageWidgetBlueprint.make({
+  name: 'unread-notifications',
+  params: {
+    name: 'HomePageUnreadNotifications',
+    title: 'Unread notifications',
+    description: 'Shows your latest unread notifications',
+    components: () =>
+      import('./components/UnreadNotificationsCard').then(m => ({
+        Content: m.Content,
+      })),
+    layout: {
+      width: { minColumns: 4, defaultColumns: 6 },
+      height: { minRows: 4, defaultRows: 5 },
+    },
+  },
+});
+
 /** @alpha */
 export default createFrontendPlugin({
   pluginId: 'notifications',
@@ -56,7 +74,7 @@ export default createFrontendPlugin({
     root: rootRouteRef,
   },
   // TODO(Rugvip): Nav item (i.e. NotificationsSidebarItem) currently needs to be installed manually
-  extensions: [page, api],
+  extensions: [page, api, homePageUnreadNotificationsWidget],
 });
 
 import { notificationsTranslationRef as _notificationsTranslationRef } from './translation';
