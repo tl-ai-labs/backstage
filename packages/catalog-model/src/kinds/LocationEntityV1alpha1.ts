@@ -25,12 +25,43 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface LocationEntityV1alpha1 extends Entity {
+  /**
+   * The version of specification format for this particular entity that
+   * this is written against.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+
+  /**
+   * The high level entity type being described.
+   */
   kind: 'Location';
+
+  /**
+   * The specification data describing the location itself.
+   */
   spec: {
+    /**
+     * The location type common to the targets specified in the spec. If omitted,
+     * it is inherited from the location type that originally read this entity.
+     */
     type?: string;
+
+    /**
+     * A single target as an absolute path/URL or a path relative to the location
+     * of this entity.
+     */
     target?: string;
+
+    /**
+     * A list of targets as absolute paths/URLs or paths relative to the location
+     * of this entity.
+     */
     targets?: string[];
+
+    /**
+     * Whether the presence of the location target is required (error if missing)
+     * or optional.
+     */
     presence?: 'required' | 'optional';
   };
 }

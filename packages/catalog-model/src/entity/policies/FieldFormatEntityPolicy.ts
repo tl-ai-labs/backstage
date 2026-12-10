@@ -40,6 +40,15 @@ export class FieldFormatEntityPolicy implements EntityPolicy {
     this.validators = validators;
   }
 
+  /**
+   * Validates the format of `apiVersion`, `kind`, `metadata.name`,
+   * `metadata.namespace`, `metadata.labels`, `metadata.annotations`,
+   * `metadata.tags`, and `metadata.links` using the configured validators.
+   *
+   * @param entity - The entity to validate
+   * @returns The validated entity
+   * @throws An `Error` if any checked field is missing or fails format validation
+   */
   async enforce(entity: Entity): Promise<Entity> {
     function require(
       field: string,
