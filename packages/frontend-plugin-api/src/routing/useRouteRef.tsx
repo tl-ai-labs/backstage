@@ -14,13 +14,53 @@
  * limitations under the License.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnyRouteRefParams } from './types';
 import { RouteRef } from './RouteRef';
 import { SubRouteRef } from './SubRouteRef';
 import { ExternalRouteRef } from './ExternalRouteRef';
-import { RouteFunc, routeResolutionApiRef, useApi } from '../apis';
+import {
+  AppLifecyclePhase,
+  appLifecycleApiRef,
+  RouteFunc,
+  routeResolutionApiRef,
+  useApi,
+  useApiHolder,
+} from '../apis';
+
+function useAppLifecyclePhase(): AppLifecyclePhase {
+  const apiHolder = useApiHolder();
+  const appLifecycleApi = apiHolder.get(appLifecycleApiRef);
+
+  const [phase, setPhase] = useState<AppLifecyclePhase>(
+    () => appLifecycleApi?.getPhase() ?? 'finalized',
+  );
+
+  useEffect(() => {
+    if (!appLifecycleApi) {
+      return undefined;
+    }
+
+    const currentPhase = appLifecycleApi.getPhase();
+    setPhase(prev => (prev === currentPhase ? prev : currentPhase));
+    if (currentPhase === 'finalized') {
+      return undefined;
+    }
+
+    const subscription = appLifecycleApi.phase$().subscribe({
+      next(nextPhase) {
+        setPhase(prev => (prev === nextPhase ? prev : nextPhase));
+      },
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [appLifecycleApi]);
+
+  return phase;
+}
 
 /**
  * React hook for constructing URLs to routes.
@@ -41,10 +81,12 @@ export function useRouteRef<TParams extends AnyRouteRefParams>(
 ): RouteFunc<TParams> | undefined {
   const { pathname } = useLocation();
   const routeResolutionApi = useApi(routeResolutionApiRef);
+  const lifecyclePhase = useAppLifecyclePhase();
 
   const routeFunc = useMemo(
     () => routeResolutionApi.resolve(routeRef, { sourcePath: pathname }),
-    [routeResolutionApi, routeRef, pathname],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [routeResolutionApi, routeRef, pathname, lifecyclePhase],
   );
 
   return routeFunc;
