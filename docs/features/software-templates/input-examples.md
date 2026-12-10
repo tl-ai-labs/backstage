@@ -340,6 +340,44 @@ parameters:
                 - address
 ```
 
+### Conditional fields across multiple steps
+
+You can also base a step's conditional fields on answers provided in an earlier step using either `if`/`then`/`else` or `dependencies`. In the example below, `sdkPlatform` appears and is required on the second step only when `isMobileSdk` is checked on the first step:
+
+```yaml
+parameters:
+  - title: Project Type
+    properties:
+      isMobileSdk:
+        title: Is this a mobile SDK?
+        type: boolean
+        default: false
+  - title: Project Details
+    properties:
+      serviceName:
+        title: Service Name
+        type: string
+    dependencies:
+      isMobileSdk:
+        oneOf:
+          - properties:
+              isMobileSdk:
+                const: true
+              sdkPlatform:
+                title: SDK Platform
+                type: string
+                enum:
+                  - iOS
+                  - Android
+            required:
+              - sdkPlatform
+          - properties:
+              isMobileSdk:
+                const: false
+```
+
+If the user navigates back to the first step and unchecks **Is this a mobile SDK?**, `sdkPlatform` is hidden, its required validation no longer applies, and any previously entered value is omitted from the **Review** step and final submission.
+
 ## Conditionally set parameters
 
 The inline `if` expression uses

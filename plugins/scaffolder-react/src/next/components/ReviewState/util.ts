@@ -40,26 +40,16 @@ export function findSchemaForKey(
   for (const step of schemas) {
     /*
       To determine if a key is defined in a schema we need to call getSchema
-      with an empty form state. Otherwise, it will never return undefined as it
-      will fallback to a default schema based on the form state. 
+      without the target key in form state. Otherwise, it will never return
+      undefined as it will fallback to a default schema based on the form state.
 
-      An exception to this is when your schema is dynamic i.e. using dependencies 
-      because the form state is required for generating the schema. In this case,
-      we add only the dependencies data to the getSchema call.
+      Keeping the remaining form state allows dynamic schemas (dependencies,
+      if/then/else, allOf) to evaluate conditions against answers from the same
+      or earlier steps.
     */
 
     const schema = step.mergedSchema;
-
-    // Declare data to be a subset of formState
-    const data: typeof formState = {};
-
-    if (schema.dependencies && isJsonObject(schema.dependencies)) {
-      for (const dep in schema.dependencies) {
-        if (formState.hasOwnProperty(dep)) {
-          data[dep] = formState[dep]; // Add each dependency key from formState
-        }
-      }
-    }
+    const { [key]: _omitted, ...data } = formState;
 
     const draft = new JSONSchema(schema);
     const res = draft.getSchema({

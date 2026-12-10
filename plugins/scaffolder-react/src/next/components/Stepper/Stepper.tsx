@@ -47,6 +47,10 @@ import {
 import { scaffolderReactTranslationRef } from '../../../translation';
 import { useFormDataFromQuery, useTemplateSchema } from '../../hooks';
 import { useTransformSchemaToProps } from '../../hooks/useTransformSchemaToProps';
+import {
+  pruneInactiveConditionalData,
+  resolveCrossStepDependencies,
+} from '../../lib/schema';
 import { Form } from '../Form';
 import { PasswordWidget } from '../PasswordWidget/PasswordWidget';
 import { ReviewState, type ReviewStateProps } from '../ReviewState';
@@ -162,17 +166,53 @@ export const Stepper = (stepperProps: StepperProps) => {
     );
   }, [props.extensions]);
 
+  const activeFormData = useMemo(
+    () =>
+      pruneInactiveConditionalData(
+        steps.map(s => s.schema),
+        stepsState,
+        validator,
+      ),
+    [steps, stepsState],
+  );
+
+  const resolvedCurrentStep = useMemo(() => {
+    const step = steps[activeStep];
+    if (!step) {
+      return step;
+    }
+    return {
+      ...step,
+      schema: resolveCrossStepDependencies(
+        step.schema,
+        activeFormData,
+        validator,
+      ),
+      mergedSchema: resolveCrossStepDependencies(
+        step.mergedSchema,
+        activeFormData,
+        validator,
+      ),
+    };
+  }, [steps, activeStep, activeFormData]);
+
   const validation = useMemo(() => {
-    return createAsyncValidators(steps[activeStep]?.mergedSchema, validators, {
-      apiHolder,
-    });
-  }, [steps, activeStep, validators, apiHolder]);
+    return createAsyncValidators(
+      resolvedCurrentStep?.mergedSchema,
+      validators,
+      {
+        apiHolder,
+      },
+    );
+  }, [resolvedCurrentStep, validators, apiHolder]);
 
   const handleBack = useCallback(() => {
     setActiveStep(prevActiveStep => prevActiveStep - 1);
   }, [setActiveStep]);
 
-  const currentStep = useTransformSchemaToProps(steps[activeStep], { layouts });
+  const currentStep = useTransformSchemaToProps(resolvedCurrentStep, {
+    layouts,
+  });
 
   const {
     formContext: propFormContext,
@@ -251,11 +291,11 @@ export const Stepper = (stepperProps: StepperProps) => {
     setIsCreating(true);
     analytics.captureEvent('click', `${createLabel}`);
     try {
-      await onCreate(stepsState);
+      await onCreate(activeFormData);
     } finally {
       setIsCreating(false);
     }
-  }, [analytics, createLabel, onCreate, stepsState]);
+  }, [analytics, createLabel, onCreate, activeFormData]);
 
   return (
     <>
@@ -293,8 +333,8 @@ export const Stepper = (stepperProps: StepperProps) => {
             key={activeStep}
             validator={validator}
             extraErrors={errors as unknown as ErrorSchema}
-            formData={stepsState}
-            formContext={{ ...propFormContext, formData: stepsState }}
+            formData={activeFormData}
+            formContext={{ ...propFormContext, formData: activeFormData }}
             schema={currentStep.schema}
             uiSchema={mergedUiSchema}
             onSubmit={handleNext}
@@ -328,7 +368,7 @@ export const Stepper = (stepperProps: StepperProps) => {
         ReviewStepComponent ? (
           <ReviewStepComponent
             disableButtons={isValidating}
-            formData={stepsState}
+            formData={activeFormData}
             handleBack={handleBack}
             handleReset={() => {}}
             steps={steps}
@@ -336,7 +376,7 @@ export const Stepper = (stepperProps: StepperProps) => {
           />
         ) : (
           <>
-            <ReviewStateComponent formState={stepsState} schemas={steps} />
+            <ReviewStateComponent formState={activeFormData} schemas={steps} />
             <div className={styles.footer}>
               <Button
                 variant="tertiary"

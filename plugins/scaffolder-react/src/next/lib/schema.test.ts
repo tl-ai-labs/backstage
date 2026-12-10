@@ -15,7 +15,12 @@
  */
 
 import { JsonObject } from '@backstage/types';
-import { extractSchemaFromStep } from './schema';
+import { customizeValidator } from '@rjsf/validator-ajv8';
+import {
+  extractSchemaFromStep,
+  pruneInactiveConditionalData,
+  resolveCrossStepDependencies,
+} from './schema';
 
 describe('extractSchemaFromStep', () => {
   it('transforms deep schema', () => {
@@ -596,6 +601,237 @@ describe('extractSchemaFromStep', () => {
     expect(extractSchemaFromStep(inputSchema)).toEqual({
       schema: expectedSchema,
       uiSchema: expectedUiSchema,
+    });
+  });
+});
+
+describe('resolveCrossStepDependencies', () => {
+  const validator = customizeValidator();
+
+  it('resolves cross-step oneOf dependencies without duplicating the trigger property', () => {
+    const stepSchema: JsonObject = {
+      type: 'object',
+      properties: {
+        serviceName: { type: 'string' },
+      },
+      dependencies: {
+        isMobileSdk: {
+          oneOf: [
+            {
+              properties: {
+                isMobileSdk: { const: true },
+                sdkPlatform: { type: 'string', title: 'SDK Platform' },
+              },
+              required: ['sdkPlatform'],
+            },
+            {
+              properties: {
+                isMobileSdk: { const: false },
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    expect(
+      resolveCrossStepDependencies(
+        stepSchema,
+        { isMobileSdk: true },
+        validator,
+      ),
+    ).toEqual({
+      type: 'object',
+      properties: {
+        serviceName: { type: 'string' },
+        sdkPlatform: { type: 'string', title: 'SDK Platform' },
+      },
+      required: ['sdkPlatform'],
+    });
+
+    expect(
+      resolveCrossStepDependencies(
+        stepSchema,
+        { isMobileSdk: false },
+        validator,
+      ),
+    ).toEqual({
+      type: 'object',
+      properties: {
+        serviceName: { type: 'string' },
+      },
+    });
+
+    expect(resolveCrossStepDependencies(stepSchema, {}, validator)).toEqual({
+      type: 'object',
+      properties: {
+        serviceName: { type: 'string' },
+      },
+    });
+  });
+
+  it('merges multiple cross-step allOf dependencies and preserves same-step dependencies', () => {
+    const stepSchema: JsonObject = {
+      type: 'object',
+      properties: {
+        includeNotes: { type: 'boolean' },
+      },
+      required: ['includeNotes'],
+      dependencies: {
+        includeNotes: {
+          properties: {
+            notes: { type: 'string' },
+          },
+        },
+        flagA: {
+          allOf: [
+            {
+              if: { properties: { flagA: { const: true } } },
+              then: {
+                properties: { fieldA: { type: 'string' } },
+                required: ['fieldA'],
+              },
+            },
+          ],
+        },
+        flagB: {
+          allOf: [
+            {
+              if: { properties: { flagB: { const: true } } },
+              then: {
+                properties: { fieldB: { type: 'string' } },
+                required: ['fieldB'],
+              },
+            },
+          ],
+        },
+        extraFlag: ['extraField'],
+      },
+    };
+
+    const resolved = resolveCrossStepDependencies(
+      stepSchema,
+      { flagA: true, flagB: true, extraFlag: 'yes' },
+      validator,
+    );
+
+    expect(resolved).toEqual({
+      type: 'object',
+      properties: {
+        includeNotes: { type: 'boolean' },
+      },
+      required: ['includeNotes', 'extraField'],
+      dependencies: {
+        includeNotes: {
+          properties: {
+            notes: { type: 'string' },
+          },
+        },
+      },
+      allOf: [
+        {
+          if: { properties: { flagA: { const: true } } },
+          then: {
+            properties: { fieldA: { type: 'string' } },
+            required: ['fieldA'],
+          },
+        },
+        {
+          if: { properties: { flagB: { const: true } } },
+          then: {
+            properties: { fieldB: { type: 'string' } },
+            required: ['fieldB'],
+          },
+        },
+      ],
+    });
+  });
+});
+
+describe('pruneInactiveConditionalData', () => {
+  const validator = customizeValidator();
+
+  it('removes stale values from inactive conditional branches including chained steps while preserving active and extra keys', () => {
+    const stepSchemas: JsonObject[] = [
+      {
+        type: 'object',
+        properties: {
+          isMobileSdk: { type: 'boolean' },
+        },
+      },
+      {
+        type: 'object',
+        properties: {
+          serviceName: { type: 'string' },
+        },
+        if: {
+          properties: { isMobileSdk: { const: true } },
+          required: ['isMobileSdk'],
+        },
+        then: {
+          properties: {
+            enablePush: { type: 'boolean' },
+          },
+        },
+      },
+      {
+        type: 'object',
+        dependencies: {
+          enablePush: {
+            oneOf: [
+              {
+                properties: {
+                  enablePush: { const: true },
+                  pushProvider: { type: 'string' },
+                },
+              },
+              {
+                properties: {
+                  enablePush: { const: false },
+                },
+              },
+            ],
+          },
+        },
+      },
+    ];
+
+    expect(
+      pruneInactiveConditionalData(
+        stepSchemas,
+        {
+          isMobileSdk: true,
+          serviceName: 'my-app',
+          enablePush: true,
+          pushProvider: 'fcm',
+          extraKey: 'keep-me',
+        },
+        validator,
+      ),
+    ).toEqual({
+      isMobileSdk: true,
+      serviceName: 'my-app',
+      enablePush: true,
+      pushProvider: 'fcm',
+      extraKey: 'keep-me',
+    });
+
+    expect(
+      pruneInactiveConditionalData(
+        stepSchemas,
+        {
+          isMobileSdk: false,
+          serviceName: 'my-app',
+          enablePush: true,
+          pushProvider: 'fcm',
+          extraKey: 'keep-me',
+        },
+        validator,
+      ),
+    ).toEqual({
+      isMobileSdk: false,
+      serviceName: 'my-app',
+      extraKey: 'keep-me',
     });
   });
 });

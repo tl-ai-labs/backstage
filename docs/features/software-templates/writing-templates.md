@@ -712,6 +712,56 @@ catalogFilter:
     metadata.annotations.github.com/team-slug: { exists: true }
 ```
 
+### Conditional fields across steps
+
+A step can show, hide, or require fields based on answers from an earlier step using JSON Schema `if`/`then`/`else` or `dependencies` keywords. Conditions are evaluated against the combined form values from all steps, while validation still runs per step.
+
+When a user goes back and changes an earlier answer so a condition no longer holds, the hidden fields are no longer validated, are omitted from the **Review** step, and are not submitted with the template parameters.
+
+In this two-step example, the `sdkPlatform` field on step 2 is shown and required only when `isMobileSdk` is enabled on step 1:
+
+```yaml
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: mobile-sdk-template
+  title: Service or Mobile SDK
+  description: Create a service or a mobile SDK
+spec:
+  owner: group:default/platform
+  type: service
+  parameters:
+    - title: Project Type
+      properties:
+        isMobileSdk:
+          title: Is this a mobile SDK?
+          type: boolean
+          default: false
+    - title: Project Details
+      properties:
+        serviceName:
+          title: Service Name
+          type: string
+      if:
+        properties:
+          isMobileSdk:
+            const: true
+        required:
+          - isMobileSdk
+      then:
+        properties:
+          sdkPlatform:
+            title: SDK Platform
+            type: string
+            enum:
+              - iOS
+              - Android
+        required:
+          - sdkPlatform
+```
+
+Include `required` inside `if` (or set a `default` on the controlling field) so the condition does not match when the earlier field has no value. You can also use `dependencies` (with `oneOf`, `allOf`, or subschemas) referencing a property name from an earlier step; see [Input Examples](./input-examples.md#use-parameters-as-conditional-for-fields) for more examples.
+
 ### Custom validation messages
 
 You may specify custom JSON Schema validation messages as supported by the
