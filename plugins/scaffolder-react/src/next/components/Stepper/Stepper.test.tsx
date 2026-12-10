@@ -921,4 +921,433 @@ describe('Stepper', () => {
       );
     });
   });
+
+  describe('cross-step conditional fields', () => {
+    beforeEach(() => {
+      window.history.replaceState({}, '', '/');
+    });
+
+    it('shows, validates, and prunes a step-2 field using dependencies with allOf if/then based on a step-1 flag', async () => {
+      const manifest: TemplateParameterSchema = {
+        title: 'Mobile SDK Template',
+        steps: [
+          {
+            title: 'Project Type',
+            schema: {
+              type: 'object',
+              properties: {
+                isMobileSdk: {
+                  title: 'Is this a mobile SDK?',
+                  type: 'boolean',
+                  default: false,
+                },
+              },
+            },
+          },
+          {
+            title: 'SDK Details',
+            schema: {
+              type: 'object',
+              properties: {
+                projectName: {
+                  title: 'Project Name',
+                  type: 'string',
+                },
+              },
+              dependencies: {
+                isMobileSdk: {
+                  allOf: [
+                    {
+                      if: {
+                        properties: {
+                          isMobileSdk: {
+                            const: true,
+                          },
+                        },
+                      },
+                      then: {
+                        properties: {
+                          sdkPlatform: {
+                            title: 'SDK Platform',
+                            type: 'string',
+                          },
+                        },
+                        required: ['sdkPlatform'],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      };
+
+      const onCreate = jest.fn();
+
+      const { getByRole, queryByRole, getByLabelText } = await renderInTestApp(
+        <SecretsContextProvider>
+          <Stepper manifest={manifest} extensions={[]} onCreate={onCreate} />
+        </SecretsContextProvider>,
+      );
+
+      // Step 1 with isMobileSdk=false -> Step 2 should hide sdkPlatform and not require it
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: 'Next' }));
+      });
+
+      expect(
+        getByRole('textbox', { name: 'Project Name' }),
+      ).toBeInTheDocument();
+      expect(
+        queryByRole('textbox', { name: /SDK Platform/ }),
+      ).not.toBeInTheDocument();
+      expect(
+        queryByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.change(getByRole('textbox', { name: 'Project Name' }), {
+          target: { value: 'my-app' },
+        });
+        fireEvent.click(getByRole('button', { name: 'Review' }));
+      });
+
+      // Review succeeds without sdkPlatform
+      expect(getByRole('button', { name: 'Create' })).toBeInTheDocument();
+      expect(
+        queryByRole('cell', { name: 'SDK Platform' }),
+      ).not.toBeInTheDocument();
+
+      // Go back to Step 1 and enable isMobileSdk
+      await act(async () => {
+        fireEvent.click(getByLabelText('Step 1'));
+      });
+
+      await act(async () => {
+        fireEvent.click(
+          getByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+        );
+        fireEvent.click(getByRole('button', { name: 'Next' }));
+      });
+
+      // Step 2 should now show sdkPlatform and enforce required validation
+      const sdkPlatformInput = getByRole('textbox', { name: /SDK Platform/ });
+      expect(sdkPlatformInput).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: 'Review' }));
+      });
+
+      // Still on Step 2 because sdkPlatform is required
+      expect(queryByRole('button', { name: 'Create' })).not.toBeInTheDocument();
+      expect(getByRole('button', { name: 'Review' })).toBeInTheDocument();
+
+      // Fill sdkPlatform and proceed to Review
+      await act(async () => {
+        fireEvent.change(sdkPlatformInput, { target: { value: 'iOS' } });
+        fireEvent.click(getByRole('button', { name: 'Review' }));
+      });
+
+      expect(getByRole('button', { name: 'Create' })).toBeInTheDocument();
+      expect(getByRole('cell', { name: 'iOS' })).toBeInTheDocument();
+
+      // Go back to Step 1, disable isMobileSdk, and proceed through Step 2 to Review
+      await act(async () => {
+        fireEvent.click(getByLabelText('Step 1'));
+      });
+
+      await act(async () => {
+        fireEvent.click(
+          getByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+        );
+        fireEvent.click(getByRole('button', { name: 'Next' }));
+      });
+
+      expect(
+        queryByRole('textbox', { name: /SDK Platform/ }),
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: 'Review' }));
+      });
+
+      // sdkPlatform must be removed from the Review step and from onCreate payload
+      expect(queryByRole('cell', { name: 'iOS' })).not.toBeInTheDocument();
+      expect(getByRole('cell', { name: 'my-app' })).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: 'Create' }));
+      });
+
+      expect(onCreate).toHaveBeenCalledWith({
+        isMobileSdk: false,
+        projectName: 'my-app',
+      });
+    });
+
+    it('supports cross-step dependencies with oneOf alongside same-step dependencies', async () => {
+      const manifest: TemplateParameterSchema = {
+        title: 'OneOf Cross-Step Template',
+        steps: [
+          {
+            title: 'Project Type',
+            schema: {
+              type: 'object',
+              properties: {
+                isMobileSdk: {
+                  title: 'Is this a mobile SDK?',
+                  type: 'boolean',
+                  default: false,
+                },
+              },
+            },
+          },
+          {
+            title: 'Details',
+            schema: {
+              type: 'object',
+              properties: {
+                includeNotes: {
+                  title: 'Include Notes',
+                  type: 'boolean',
+                  default: false,
+                },
+              },
+              dependencies: {
+                isMobileSdk: {
+                  oneOf: [
+                    {
+                      properties: {
+                        isMobileSdk: { const: true },
+                        sdkPlatform: {
+                          title: 'SDK Platform',
+                          type: 'string',
+                        },
+                      },
+                      required: ['sdkPlatform'],
+                    },
+                    {
+                      properties: {
+                        isMobileSdk: { const: false },
+                      },
+                    },
+                  ],
+                },
+                includeNotes: {
+                  allOf: [
+                    {
+                      if: {
+                        properties: {
+                          includeNotes: { const: true },
+                        },
+                      },
+                      then: {
+                        properties: {
+                          notes: {
+                            title: 'Notes',
+                            type: 'string',
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      };
+
+      const onCreate = jest.fn();
+
+      const { getByRole, queryByRole, getByLabelText } = await renderInTestApp(
+        <SecretsContextProvider>
+          <Stepper manifest={manifest} extensions={[]} onCreate={onCreate} />
+        </SecretsContextProvider>,
+      );
+
+      // Enable isMobileSdk on Step 1
+      await act(async () => {
+        fireEvent.click(
+          getByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+        );
+        fireEvent.click(getByRole('button', { name: 'Next' }));
+      });
+
+      // Step 2 renders sdkPlatform without re-rendering isMobileSdk
+      expect(
+        getByRole('textbox', { name: /SDK Platform/ }),
+      ).toBeInTheDocument();
+      expect(
+        queryByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+      ).not.toBeInTheDocument();
+
+      // Same-step dependency still works
+      expect(queryByRole('textbox', { name: 'Notes' })).not.toBeInTheDocument();
+      await act(async () => {
+        fireEvent.click(getByRole('checkbox', { name: 'Include Notes' }));
+      });
+      expect(getByRole('textbox', { name: 'Notes' })).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.change(getByRole('textbox', { name: /SDK Platform/ }), {
+          target: { value: 'Android' },
+        });
+        fireEvent.change(getByRole('textbox', { name: 'Notes' }), {
+          target: { value: 'Keep this note' },
+        });
+        fireEvent.click(getByRole('button', { name: 'Review' }));
+      });
+
+      expect(getByRole('cell', { name: 'Android' })).toBeInTheDocument();
+      expect(getByRole('cell', { name: 'Keep this note' })).toBeInTheDocument();
+
+      // Go back, uncheck isMobileSdk, proceed to Review -> sdkPlatform removed, notes kept
+      await act(async () => {
+        fireEvent.click(getByLabelText('Step 1'));
+      });
+      await act(async () => {
+        fireEvent.click(
+          getByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+        );
+        fireEvent.click(getByRole('button', { name: 'Next' }));
+      });
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: 'Review' }));
+      });
+
+      expect(queryByRole('cell', { name: 'Android' })).not.toBeInTheDocument();
+      expect(getByRole('cell', { name: 'Keep this note' })).toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: 'Create' }));
+      });
+
+      expect(onCreate).toHaveBeenCalledWith({
+        isMobileSdk: false,
+        includeNotes: true,
+        notes: 'Keep this note',
+      });
+    });
+
+    it('supports top-level if/then/else referencing a step-1 flag and updates review metadata', async () => {
+      const manifest: TemplateParameterSchema = {
+        title: 'If/Then Cross-Step Template',
+        steps: [
+          {
+            title: 'Project Type',
+            schema: {
+              type: 'object',
+              properties: {
+                isMobileSdk: {
+                  title: 'Is this a mobile SDK?',
+                  type: 'boolean',
+                  default: false,
+                },
+              },
+            },
+          },
+          {
+            title: 'Target',
+            schema: {
+              type: 'object',
+              if: {
+                properties: {
+                  isMobileSdk: { const: true },
+                },
+                required: ['isMobileSdk'],
+              },
+              then: {
+                properties: {
+                  sdkPlatform: {
+                    title: 'SDK Platform',
+                    type: 'string',
+                    'ui:backstage': {
+                      review: {
+                        name: 'Mobile SDK Platform',
+                      },
+                    },
+                  },
+                },
+                required: ['sdkPlatform'],
+              },
+              else: {
+                properties: {
+                  webFramework: {
+                    title: 'Web Framework',
+                    type: 'string',
+                  },
+                },
+              },
+            },
+          },
+        ],
+      };
+
+      const onCreate = jest.fn();
+
+      const { getByRole, queryByRole, getByLabelText } = await renderInTestApp(
+        <SecretsContextProvider>
+          <Stepper manifest={manifest} extensions={[]} onCreate={onCreate} />
+        </SecretsContextProvider>,
+      );
+
+      // Step 1 with isMobileSdk=false -> Step 2 renders else branch (Web Framework)
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: 'Next' }));
+      });
+
+      expect(
+        getByRole('textbox', { name: 'Web Framework' }),
+      ).toBeInTheDocument();
+      expect(
+        queryByRole('textbox', { name: /SDK Platform/ }),
+      ).not.toBeInTheDocument();
+
+      // Fill Web Framework, go back to Step 1 and switch to isMobileSdk=true
+      await act(async () => {
+        fireEvent.change(getByRole('textbox', { name: 'Web Framework' }), {
+          target: { value: 'React' },
+        });
+        fireEvent.click(getByLabelText('Step 1'));
+      });
+
+      await act(async () => {
+        fireEvent.click(
+          getByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+        );
+        fireEvent.click(getByRole('button', { name: 'Next' }));
+      });
+
+      expect(
+        getByRole('textbox', { name: /SDK Platform/ }),
+      ).toBeInTheDocument();
+      expect(
+        queryByRole('textbox', { name: 'Web Framework' }),
+      ).not.toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.change(getByRole('textbox', { name: /SDK Platform/ }), {
+          target: { value: 'Flutter' },
+        });
+        fireEvent.click(getByRole('button', { name: 'Review' }));
+      });
+
+      // Review uses custom review name from Step 2's then branch and omits stale webFramework
+      expect(
+        getByRole('row', { name: 'Mobile SDK Platform Flutter' }),
+      ).toBeInTheDocument();
+      expect(queryByRole('cell', { name: 'React' })).not.toBeInTheDocument();
+
+      await act(async () => {
+        fireEvent.click(getByRole('button', { name: 'Create' }));
+      });
+
+      expect(onCreate).toHaveBeenCalledWith({
+        isMobileSdk: true,
+        sdkPlatform: 'Flutter',
+      });
+    });
+  });
 });

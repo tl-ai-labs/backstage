@@ -340,6 +340,81 @@ parameters:
                 - address
 ```
 
+### Conditional fields across multiple steps
+
+Conditional fields can also depend on parameters answered in an earlier step of the wizard, using JSON Schema `dependencies` (`allOf`/`if`/`then` or `oneOf`) or top-level `if`/`then`/`else`.
+
+In the example below, step 1 asks whether the project is a mobile SDK (`isMobileSdk`), and step 2 shows and requires the `sdkPlatform` field only when `isMobileSdk` is `true`. If the user goes back to step 1 and changes the answer to `false`, `sdkPlatform` is hidden, no longer required, and omitted from the Review step and submitted parameters.
+
+```yaml
+parameters:
+  - title: Project Type
+    properties:
+      isMobileSdk:
+        title: Is this a mobile SDK?
+        type: boolean
+        default: false
+  - title: Project Configuration
+    properties:
+      projectName:
+        title: Project Name
+        type: string
+    dependencies:
+      isMobileSdk:
+        allOf:
+          - if:
+              properties:
+                isMobileSdk:
+                  const: true
+            then:
+              properties:
+                sdkPlatform:
+                  title: SDK Platform
+                  type: string
+                  enum:
+                    - iOS
+                    - Android
+              required:
+                - sdkPlatform
+```
+
+You can also use top-level `if`/`then`/`else` on a later step to branch on an earlier step's parameter:
+
+```yaml
+parameters:
+  - title: Project Type
+    properties:
+      isMobileSdk:
+        title: Is this a mobile SDK?
+        type: boolean
+        default: false
+  - title: Project Configuration
+    if:
+      properties:
+        isMobileSdk:
+          const: true
+      required:
+        - isMobileSdk
+    then:
+      properties:
+        sdkPlatform:
+          title: SDK Platform
+          type: string
+      required:
+        - sdkPlatform
+    else:
+      properties:
+        webFramework:
+          title: Web Framework
+          type: string
+```
+
+:::note
+
+When using `if`/`then` in JSON Schema, a `properties` check inside `if` evaluates to `true` if the referenced property is missing (`undefined`). Set a `default` value on the earlier-step parameter or include it in `if.required` (as shown above) so the `then` branch only activates when the parameter is explicitly set.
+
+:::
+
 ## Conditionally set parameters
 
 The inline `if` expression uses

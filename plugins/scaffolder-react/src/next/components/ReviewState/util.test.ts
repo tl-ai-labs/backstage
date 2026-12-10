@@ -170,4 +170,51 @@ describe('findSchemaForKey', () => {
     const result = findSchemaForKey('hello', schemas, formState);
     expect(result).toBe(schemas[1]);
   });
+
+  it('should return the schema for a key defined in cross-step if/then', () => {
+    const conditionalSchemas: ParsedTemplateSchema[] = [
+      {
+        mergedSchema: {
+          type: 'object',
+          properties: {
+            isMobileSdk: { type: 'boolean' },
+          },
+        },
+        schema: {},
+        title: 'Step 1',
+        uiSchema: {},
+      },
+      {
+        mergedSchema: {
+          type: 'object',
+          if: {
+            properties: { isMobileSdk: { const: true } },
+            required: ['isMobileSdk'],
+          },
+          then: {
+            properties: {
+              sdkPlatform: { type: 'string', title: 'SDK Platform' },
+            },
+          },
+        },
+        schema: {},
+        title: 'Step 2',
+        uiSchema: {},
+      },
+    ];
+
+    expect(
+      findSchemaForKey('sdkPlatform', conditionalSchemas, {
+        isMobileSdk: true,
+        sdkPlatform: 'iOS',
+      }),
+    ).toBe(conditionalSchemas[1]);
+
+    expect(
+      findSchemaForKey('sdkPlatform', conditionalSchemas, {
+        isMobileSdk: false,
+        sdkPlatform: 'iOS',
+      }),
+    ).toBeNull();
+  });
 });

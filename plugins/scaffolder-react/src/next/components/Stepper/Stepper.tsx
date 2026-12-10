@@ -56,7 +56,12 @@ import {
 } from './createAsyncValidators';
 import { ErrorListTemplate } from './ErrorListTemplate';
 import * as FieldOverrides from './FieldOverrides';
-import { hasErrors } from './utils';
+import {
+  collectSchemaPropertyKeys,
+  hasErrors,
+  pruneInactiveStepData,
+  resolveCrossStepSchema,
+} from './utils';
 
 const validator = customizeValidator();
 ajvErrors(validator.ajv);
@@ -174,6 +179,28 @@ export const Stepper = (stepperProps: StepperProps) => {
 
   const currentStep = useTransformSchemaToProps(steps[activeStep], { layouts });
 
+  const earlierStepKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (let i = 0; i < activeStep && i < steps.length; i++) {
+      for (const key of collectSchemaPropertyKeys(steps[i].schema)) {
+        keys.add(key);
+      }
+    }
+    return keys;
+  }, [steps, activeStep]);
+
+  const currentStepSchema = useMemo(() => {
+    if (!currentStep?.schema) {
+      return currentStep?.schema;
+    }
+    return resolveCrossStepSchema(
+      currentStep.schema,
+      earlierStepKeys,
+      stepsState,
+      validator,
+    );
+  }, [currentStep?.schema, earlierStepKeys, stepsState]);
+
   const {
     formContext: propFormContext,
     uiSchema: propUiSchema,
@@ -199,15 +226,21 @@ export const Stepper = (stepperProps: StepperProps) => {
       setIsValidating(true);
 
       const returnedValidation = await validation(formData);
+      const hasValidationErrors = hasErrors(returnedValidation);
 
-      setStepsState(current => ({
-        ...current,
-        ...formData,
-      }));
+      setStepsState(current => {
+        const merged = {
+          ...current,
+          ...formData,
+        };
+        return hasValidationErrors
+          ? merged
+          : pruneInactiveStepData(steps, merged, validator);
+      });
 
       setIsValidating(false);
 
-      if (hasErrors(returnedValidation)) {
+      if (hasValidationErrors) {
         setErrors(returnedValidation);
       } else {
         setErrors(undefined);
@@ -218,7 +251,7 @@ export const Stepper = (stepperProps: StepperProps) => {
         });
       }
     },
-    [validation, analytics],
+    [validation, analytics, steps],
   );
 
   useEffect(() => {
@@ -295,7 +328,7 @@ export const Stepper = (stepperProps: StepperProps) => {
             extraErrors={errors as unknown as ErrorSchema}
             formData={stepsState}
             formContext={{ ...propFormContext, formData: stepsState }}
-            schema={currentStep.schema}
+            schema={currentStepSchema}
             uiSchema={mergedUiSchema}
             onSubmit={handleNext}
             fields={fields}
