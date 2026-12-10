@@ -16,7 +16,8 @@
 import { renderInTestApp } from '@backstage/test-utils';
 import { JsonValue } from '@backstage/types';
 import type { RJSFValidationError } from '@rjsf/utils';
-import { act, fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 
 import { FieldExtensionComponentProps } from '../../../extensions';
@@ -918,6 +919,245 @@ describe('Stepper', () => {
         expect.objectContaining({
           thing: { repoOrg: 'backstage' },
         }),
+      );
+    });
+  });
+
+  describe('cross-step conditional fields', () => {
+    it('shows, validates, and removes a step-2 field controlled by a step-1 flag using dependencies', async () => {
+      const user = userEvent.setup();
+      const onCreate = jest.fn();
+      const manifest: TemplateParameterSchema = {
+        title: 'Cross-step dependencies template',
+        steps: [
+          {
+            title: 'Project Type',
+            schema: {
+              type: 'object',
+              properties: {
+                isMobileSdk: {
+                  type: 'boolean',
+                  title: 'Is this a mobile SDK?',
+                  default: false,
+                },
+              },
+            },
+          },
+          {
+            title: 'Details',
+            schema: {
+              type: 'object',
+              properties: {
+                serviceName: {
+                  type: 'string',
+                  title: 'Service Name',
+                },
+              },
+              dependencies: {
+                isMobileSdk: {
+                  oneOf: [
+                    {
+                      properties: {
+                        isMobileSdk: {
+                          const: true,
+                        },
+                        sdkPlatform: {
+                          type: 'string',
+                          title: 'SDK Platform',
+                        },
+                      },
+                      required: ['sdkPlatform'],
+                    },
+                    {
+                      properties: {
+                        isMobileSdk: {
+                          const: false,
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+          },
+        ],
+      };
+
+      await renderInTestApp(
+        <SecretsContextProvider>
+          <Stepper manifest={manifest} extensions={[]} onCreate={onCreate} />
+        </SecretsContextProvider>,
+      );
+
+      // Step 1 with flag unset -> Step 2 hides SDK Platform and skips its required validation
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await screen.findByRole('textbox', { name: 'Service Name' });
+      expect(
+        screen.queryByRole('textbox', { name: /SDK Platform/i }),
+      ).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('button', { name: 'Create' });
+      expect(
+        screen.queryByRole('row', { name: /SDK Platform/i }),
+      ).not.toBeInTheDocument();
+
+      // Go back to Step 1 and enable the flag
+      await user.click(screen.getByLabelText('Step 1'));
+      const flagCheckbox = await screen.findByRole('checkbox', {
+        name: 'Is this a mobile SDK?',
+      });
+      await user.click(flagCheckbox);
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+
+      // Step 2 now shows SDK Platform (and does not duplicate the Step 1 checkbox)
+      const sdkPlatformInput = await screen.findByRole('textbox', {
+        name: /SDK Platform/i,
+      });
+      expect(
+        screen.queryByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+      ).not.toBeInTheDocument();
+
+      // Required validation blocks advancing when SDK Platform is empty
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        screen.queryByRole('button', { name: 'Create' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('textbox', { name: /SDK Platform/i }),
+      ).toBeInTheDocument();
+
+      // Filling SDK Platform allows advancing to Review where it is listed
+      await user.type(sdkPlatformInput, 'iOS');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('button', { name: 'Create' });
+      expect(
+        screen.getByRole('row', { name: 'SDK Platform iOS' }),
+      ).toBeInTheDocument();
+
+      // Going back to Step 1 and disabling the flag removes SDK Platform from Review and submit
+      await user.click(screen.getByLabelText('Step 1'));
+      await user.click(
+        await screen.findByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await screen.findByRole('textbox', { name: 'Service Name' });
+      expect(
+        screen.queryByRole('textbox', { name: /SDK Platform/i }),
+      ).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('button', { name: 'Create' });
+      expect(
+        screen.queryByRole('row', { name: /SDK Platform/i }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('iOS')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+      expect(onCreate).toHaveBeenCalledWith(
+        expect.not.objectContaining({ sdkPlatform: expect.anything() }),
+      );
+    });
+
+    it('shows, validates, and removes a step-2 field controlled by a step-1 flag using if/then', async () => {
+      const user = userEvent.setup();
+      const onCreate = jest.fn();
+      const manifest: TemplateParameterSchema = {
+        title: 'Cross-step if/then template',
+        steps: [
+          {
+            title: 'Project Type',
+            schema: {
+              type: 'object',
+              properties: {
+                isMobileSdk: {
+                  type: 'boolean',
+                  title: 'Is this a mobile SDK?',
+                  default: false,
+                },
+              },
+            },
+          },
+          {
+            title: 'Details',
+            schema: {
+              type: 'object',
+              properties: {
+                serviceName: {
+                  type: 'string',
+                  title: 'Service Name',
+                },
+              },
+              if: {
+                properties: {
+                  isMobileSdk: {
+                    const: true,
+                  },
+                },
+                required: ['isMobileSdk'],
+              },
+              then: {
+                properties: {
+                  sdkPlatform: {
+                    type: 'string',
+                    title: 'SDK Platform',
+                  },
+                },
+                required: ['sdkPlatform'],
+              },
+            },
+          },
+        ],
+      };
+
+      await renderInTestApp(
+        <SecretsContextProvider>
+          <Stepper manifest={manifest} extensions={[]} onCreate={onCreate} />
+        </SecretsContextProvider>,
+      );
+
+      // Enable flag on Step 1 -> Step 2 shows SDK Platform and enforces required
+      await user.click(
+        screen.getByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+
+      const sdkPlatformInput = await screen.findByRole('textbox', {
+        name: /SDK Platform/i,
+      });
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      expect(
+        screen.queryByRole('button', { name: 'Create' }),
+      ).not.toBeInTheDocument();
+
+      await user.type(sdkPlatformInput, 'Android');
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('button', { name: 'Create' });
+      expect(
+        screen.getByRole('row', { name: 'SDK Platform Android' }),
+      ).toBeInTheDocument();
+
+      // Go back, uncheck flag -> Step 2 hides SDK Platform, Review and submit omit it
+      await user.click(screen.getByLabelText('Step 1'));
+      await user.click(
+        await screen.findByRole('checkbox', { name: 'Is this a mobile SDK?' }),
+      );
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await screen.findByRole('textbox', { name: 'Service Name' });
+      expect(
+        screen.queryByRole('textbox', { name: /SDK Platform/i }),
+      ).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Review' }));
+      await screen.findByRole('button', { name: 'Create' });
+      expect(
+        screen.queryByRole('row', { name: /SDK Platform/i }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByText('Android')).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Create' }));
+      expect(onCreate).toHaveBeenCalledWith(
+        expect.not.objectContaining({ sdkPlatform: expect.anything() }),
       );
     });
   });

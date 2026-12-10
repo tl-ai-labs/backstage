@@ -17,6 +17,7 @@ import { StructuredMetadataTable } from '@backstage/core-components';
 import { JsonObject, JsonValue } from '@backstage/types';
 import { Draft07 as JSONSchema } from 'json-schema-library';
 import { ParsedTemplateSchema } from '../../hooks/useTemplateSchema';
+import { collectConditionalKeys } from '../../lib/schema';
 import { isJsonObject, formatKey, findSchemaForKey } from './util';
 
 /**
@@ -90,13 +91,24 @@ function processSchema(
  * @alpha
  */
 export const ReviewState = (props: ReviewStateProps) => {
+  const conditionalKeys = new Set<string>();
+  for (const step of props.schemas) {
+    for (const key of collectConditionalKeys(step.mergedSchema)) {
+      conditionalKeys.add(key);
+    }
+  }
+
   const reviewData = Object.fromEntries(
     Object.entries(props.formState)
       .flatMap(([key, value]) => {
         const schema = findSchemaForKey(key, props.schemas, props.formState);
-        return schema
-          ? processSchema(key, value, schema, props.formState)
-          : [[formatKey(key), value]];
+        if (schema) {
+          return processSchema(key, value, schema, props.formState);
+        }
+        if (conditionalKeys.has(key)) {
+          return [];
+        }
+        return [[formatKey(key), value]];
       })
       .filter(prop => prop.length > 0),
   );
