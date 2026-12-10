@@ -31,6 +31,12 @@ export class NoForeignRootFieldsEntityPolicy implements EntityPolicy {
     this.knownFields = knownFields;
   }
 
+  /**
+   * Checks that every root-level property of the entity is in the configured
+   * list of known fields (by default `apiVersion`, `kind`, `metadata`, and
+   * `spec`). Throws an error on the first unknown field; otherwise returns
+   * the entity unchanged.
+   */
   async enforce(entity: Entity): Promise<Entity> {
     for (const field of Object.keys(entity)) {
       if (!this.knownFields.includes(field)) {
