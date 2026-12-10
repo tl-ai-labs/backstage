@@ -24,8 +24,7 @@ import {
 
 /**
  * @public
- * Set legacy mode when using React 18/RTL 13+.
- * Mock this option while we're working against React 17 or lower.
+ * @deprecated Legacy root rendering is deprecated; use React 18 root rendering instead.
  */
 export type LegacyRootOption = { legacyRoot?: boolean };
 

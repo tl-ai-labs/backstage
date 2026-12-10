@@ -69,7 +69,7 @@ export type ErrorWithContext = {
   context?: ErrorApiErrorContext;
 };
 
-// @public
+// @public @deprecated (undocumented)
 export type LegacyRootOption = {
   legacyRoot?: boolean;
 };
