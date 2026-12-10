@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import throttle from 'lodash/throttle';
 // @ts-ignore
 import RelativeTime from 'react-relative-time';
@@ -62,6 +62,7 @@ export type NotificationsTableProps = Pick<
   onUpdate: () => void;
   setContainsText: (search: string) => void;
   pageSize: number;
+  highlightedNotificationId?: string;
 };
 
 /** @public */
@@ -78,11 +79,35 @@ export const NotificationsTable = ({
   page,
   pageSize,
   totalCount,
+  highlightedNotificationId,
 }: NotificationsTableProps) => {
   const { t } = useTranslationRef(notificationsTranslationRef);
   const notificationsApi = useApi(notificationsApiRef);
   const toastApi = useApi(toastApiRef);
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false);
+  const lastScrolledIdRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (!highlightedNotificationId) {
+      lastScrolledIdRef.current = undefined;
+    }
+  }, [highlightedNotificationId]);
+
+  const highlightedRefCallback = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (
+        node &&
+        highlightedNotificationId &&
+        lastScrolledIdRef.current !== highlightedNotificationId
+      ) {
+        lastScrolledIdRef.current = highlightedNotificationId;
+        if (typeof node.scrollIntoView === 'function') {
+          node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+    },
+    [highlightedNotificationId],
+  );
 
   const [selectedNotifications, setSelectedNotifications] = useState(
     new Set<Notification['id']>(),
@@ -197,64 +222,76 @@ export const NotificationsTable = ({
           true /* Keep sorting&filtering on backend due to pagination. */,
         cellStyle: { paddingLeft: 0 },
         render: (notification: Notification) => {
+          const isHighlighted =
+            !!highlightedNotificationId &&
+            notification.id === highlightedNotificationId;
           // Compact content
           return (
-            <Flex gap="4" align="center">
-              <div className={styles.severityItem}>
-                <NotificationIcon notification={notification} />
-              </div>
-              <Flex direction="column" gap="1">
-                <Text variant="body-medium">
-                  {notification.payload.link ? (
-                    <Link
-                      to={notification.payload.link}
-                      onClick={() => {
-                        if (markAsReadOnLinkOpen && !notification.read) {
-                          onSwitchReadStatus([notification.id], true);
-                        }
-                      }}
-                    >
-                      {notification.payload.title}
-                    </Link>
-                  ) : (
-                    notification.payload.title
-                  )}
-                </Text>
-                {notification.payload.description ? (
-                  <NotificationDescription
-                    description={notification.payload.description}
-                  />
-                ) : null}
-
-                <Text variant="body-small" color="secondary">
-                  {!notification.user && (
-                    <RiRssFill size={14} className={styles.broadcastIcon} />
-                  )}
-                  {notification.origin && (
-                    <>
-                      <span className={styles.notificationInfoRow}>
-                        {notification.origin}
-                      </span>
-                      &bull;
-                    </>
-                  )}
-                  {notification.payload.topic && (
-                    <>
-                      <span className={styles.notificationInfoRow}>
-                        {notification.payload.topic}
-                      </span>
-                      &bull;
-                    </>
-                  )}
-                  {notification.created && (
-                    <RelativeTime
-                      value={notification.created}
-                      className={styles.notificationInfoRow}
+            <div
+              ref={isHighlighted ? highlightedRefCallback : undefined}
+              data-notification-id={notification.id}
+              data-highlighted={isHighlighted ? 'true' : undefined}
+              className={
+                isHighlighted ? styles.highlightedNotification : undefined
+              }
+            >
+              <Flex gap="4" align="center">
+                <div className={styles.severityItem}>
+                  <NotificationIcon notification={notification} />
+                </div>
+                <Flex direction="column" gap="1">
+                  <Text variant="body-medium">
+                    {notification.payload.link ? (
+                      <Link
+                        to={notification.payload.link}
+                        onClick={() => {
+                          if (markAsReadOnLinkOpen && !notification.read) {
+                            onSwitchReadStatus([notification.id], true);
+                          }
+                        }}
+                      >
+                        {notification.payload.title}
+                      </Link>
+                    ) : (
+                      notification.payload.title
+                    )}
+                  </Text>
+                  {notification.payload.description ? (
+                    <NotificationDescription
+                      description={notification.payload.description}
                     />
-                  )}
-                </Text>
+                  ) : null}
+
+                  <Text variant="body-small" color="secondary">
+                    {!notification.user && (
+                      <RiRssFill size={14} className={styles.broadcastIcon} />
+                    )}
+                    {notification.origin && (
+                      <>
+                        <span className={styles.notificationInfoRow}>
+                          {notification.origin}
+                        </span>
+                        &bull;
+                      </>
+                    )}
+                    {notification.payload.topic && (
+                      <>
+                        <span className={styles.notificationInfoRow}>
+                          {notification.payload.topic}
+                        </span>
+                        &bull;
+                      </>
+                    )}
+                    {notification.created && (
+                      <RelativeTime
+                        value={notification.created}
+                        className={styles.notificationInfoRow}
+                      />
+                    )}
+                  </Text>
+                </Flex>
               </Flex>
-            </Flex>
+            </div>
           );
         },
       },
@@ -290,6 +327,8 @@ export const NotificationsTable = ({
     onMarkAllRead,
     onNotificationsSelectChange,
     markAsReadOnLinkOpen,
+    highlightedNotificationId,
+    highlightedRefCallback,
   ]);
 
   return (
@@ -303,6 +342,11 @@ export const NotificationsTable = ({
           pageSize,
           header: true,
           sorting: false,
+          rowStyle: rowData =>
+            highlightedNotificationId &&
+            rowData.id === highlightedNotificationId
+              ? { backgroundColor: 'var(--bui-bg-tint, rgba(25, 118, 210, 0.08))' }
+              : {},
         }}
         title={title}
         onPageChange={onPageChange}

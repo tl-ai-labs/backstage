@@ -15,7 +15,9 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import throttle from 'lodash/throttle';
+import { useApi } from '@backstage/core-plugin-api';
 import {
   Content,
   PageWithHeader,
@@ -45,8 +47,10 @@ import {
   GetNotificationsOptions,
   GetNotificationsResponse,
   GetTopicsResponse,
+  notificationsApiRef,
 } from '../../api';
 import {
+  Notification,
   NotificationSeverity,
   NotificationStatus,
 } from '@backstage/plugin-notifications-common';
@@ -79,6 +83,13 @@ function NotificationsPageContent(
     markAsReadOnLinkOpen,
     headerVariant,
   } = props;
+
+  const [searchParams] = useSearchParams();
+  const highlightedNotificationId = searchParams.get('id') ?? undefined;
+  const notificationsApi = useApi(notificationsApiRef);
+  const [highlightedNotification, setHighlightedNotification] = useState<
+    Notification | undefined
+  >(undefined);
 
   const [refresh, setRefresh] = useState(false);
   const { lastSignal } = useSignal('notifications');
@@ -162,14 +173,55 @@ function NotificationsPageContent(
     throttledSetRefresh(true);
   };
 
-  if (error) {
-    return <ResponseErrorPanel error={error} />;
-  }
-
   const notifications = value?.[0]?.notifications;
   const totalCount = value?.[0]?.totalCount;
   const isUnread = !!value?.[1]?.unread;
   const allTopics = value?.[2]?.topics;
+
+  useEffect(() => {
+    if (!highlightedNotificationId) {
+      setHighlightedNotification(undefined);
+      return undefined;
+    }
+    if (
+      loading ||
+      !notifications ||
+      notifications.some(n => n.id === highlightedNotificationId)
+    ) {
+      setHighlightedNotification(undefined);
+      return undefined;
+    }
+    let cancelled = false;
+    notificationsApi
+      .getNotification(highlightedNotificationId)
+      .then(notification => {
+        if (!cancelled) {
+          setHighlightedNotification(notification);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setHighlightedNotification(undefined);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [highlightedNotificationId, loading, notifications, notificationsApi]);
+
+  const displayedNotifications = useMemo(() => {
+    if (!highlightedNotification || !notifications) {
+      return notifications;
+    }
+    if (notifications.some(n => n.id === highlightedNotification.id)) {
+      return notifications;
+    }
+    return [highlightedNotification, ...notifications];
+  }, [highlightedNotification, notifications]);
+
+  if (error) {
+    return <ResponseErrorPanel error={error} />;
+  }
 
   let tableTitle: string = t(TableTitleKeys.all, {
     count: totalCount ?? 0,
@@ -214,7 +266,8 @@ function NotificationsPageContent(
             isLoading={loading}
             isUnread={isUnread}
             markAsReadOnLinkOpen={markAsReadOnLinkOpen}
-            notifications={notifications}
+            notifications={displayedNotifications}
+            highlightedNotificationId={highlightedNotificationId}
             onUpdate={onUpdate}
             setContainsText={setContainsText}
             onPageChange={setPageNumber}

@@ -117,5 +117,12 @@ export const notificationsTranslationRef = createTranslationRef({
           'useNotificationFormat must be used within a NotificationFormatProvider',
       },
     },
+    homeCard: {
+      title: 'Unread notifications',
+      emptyMessage: 'No unread notifications',
+      markAsRead: 'Mark as read',
+      markAsReadFailed: 'Failed to mark notification as read',
+      viewAll: 'View all notifications',
+    },
   },
 });
