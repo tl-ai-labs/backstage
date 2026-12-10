@@ -35,6 +35,14 @@ import { EntityPolicy } from './types';
 export class SchemaValidEntityPolicy implements EntityPolicy {
   private validate: ValidateFunction<Entity> | undefined;
 
+  /**
+   * Validates the entity against the base `Entity` JSON schema (including
+   * `EntityMeta` and shared common definitions).
+   *
+   * @param entity - The entity to validate
+   * @returns The validated entity
+   * @throws An `Error` if the entity does not conform to the schema
+   */
   async enforce(entity: Entity): Promise<Entity> {
     if (!this.validate) {
       const ajv = new Ajv({ allowUnionTypes: true });

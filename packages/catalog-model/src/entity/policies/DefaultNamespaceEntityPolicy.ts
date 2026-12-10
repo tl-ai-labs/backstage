@@ -31,6 +31,14 @@ export class DefaultNamespaceEntityPolicy implements EntityPolicy {
     this.namespace = namespace;
   }
 
+  /**
+   * Sets `metadata.namespace` to the configured default namespace if it is
+   * missing or empty, returning the entity unchanged if a namespace is already set.
+   *
+   * @param entity - The entity to apply the policy to
+   * @returns The original entity if a namespace is already set, or a copy with
+   *   `metadata.namespace` populated
+   */
   async enforce(entity: Entity): Promise<Entity> {
     if (entity.metadata.namespace) {
       return entity;
