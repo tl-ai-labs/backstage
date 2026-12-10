@@ -26,6 +26,14 @@ import { CommonValidatorFunctions } from './CommonValidatorFunctions';
  * @see https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/#syntax-and-character-set
  */
 export class KubernetesValidatorFunctions {
+  /**
+   * Checks that the value is a valid `apiVersion` string of the form
+   * `<version>` or `<group>/<version>`, where the optional `<group>` prefix is
+   * a valid DNS subdomain and `<version>` is 1 to 63 ASCII alphanumeric
+   * characters (`[a-z0-9A-Z]`).
+   *
+   * @param value - The value to check
+   */
   static isValidApiVersion(value: unknown): boolean {
     return CommonValidatorFunctions.isValidPrefixAndOrSuffix(
       value,
@@ -35,6 +43,13 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks that the value is a valid `kind` string of 1 to 63 characters,
+   * starting with an ASCII letter followed by ASCII letters or digits
+   * (`[a-zA-Z][a-z0-9A-Z]*`).
+   *
+   * @param value - The value to check
+   */
   static isValidKind(value: unknown): boolean {
     return (
       typeof value === 'string' &&
@@ -44,6 +59,13 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks that the value is a valid object name string of 1 to 63 characters,
+   * starting and ending with an ASCII alphanumeric character (`[A-Za-z0-9]`)
+   * with `-`, `_`, or `.` allowed in between.
+   *
+   * @param value - The value to check
+   */
   static isValidObjectName(value: unknown): boolean {
     return (
       typeof value === 'string' &&
@@ -53,10 +75,23 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks that the value is a valid namespace string (an RFC 1123 DNS label
+   * of 1 to 63 lowercase alphanumeric characters separated by `-`).
+   *
+   * @param value - The value to check
+   */
   static isValidNamespace(value: unknown): boolean {
     return CommonValidatorFunctions.isValidDnsLabel(value);
   }
 
+  /**
+   * Checks that the value is a valid label key of the form `<name>` or
+   * `<prefix>/<name>`, where the optional `<prefix>` is a valid DNS subdomain
+   * and `<name>` satisfies {@link KubernetesValidatorFunctions.isValidObjectName}.
+   *
+   * @param value - The value to check
+   */
   static isValidLabelKey(value: unknown): boolean {
     return CommonValidatorFunctions.isValidPrefixAndOrSuffix(
       value,
@@ -66,12 +101,25 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks that the value is a valid label value: either an empty string or a
+   * string that satisfies {@link KubernetesValidatorFunctions.isValidObjectName}.
+   *
+   * @param value - The value to check
+   */
   static isValidLabelValue(value: unknown): boolean {
     return (
       value === '' || KubernetesValidatorFunctions.isValidObjectName(value)
     );
   }
 
+  /**
+   * Checks that the value is a valid annotation key of the form `<name>` or
+   * `<prefix>/<name>`, where the optional `<prefix>` is a valid DNS subdomain
+   * and `<name>` satisfies {@link KubernetesValidatorFunctions.isValidObjectName}.
+   *
+   * @param value - The value to check
+   */
   static isValidAnnotationKey(value: unknown): boolean {
     return CommonValidatorFunctions.isValidPrefixAndOrSuffix(
       value,
@@ -81,6 +129,11 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks that the value is a valid annotation value (any string).
+   *
+   * @param value - The value to check
+   */
   static isValidAnnotationValue(value: unknown): boolean {
     return typeof value === 'string';
   }
