@@ -20,6 +20,12 @@ import { createTranslationRef } from '@backstage/frontend-plugin-api';
 export const notificationsTranslationRef = createTranslationRef({
   id: 'plugin.notifications',
   messages: {
+    home: {
+      empty: 'No unread notifications',
+      markAsRead: 'Mark as read',
+      viewAll: 'View all notifications',
+      loadFailed: 'Could not load unread notifications',
+    },
     notificationsPage: {
       title: 'Notifications',
       tableTitle: {

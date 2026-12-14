@@ -21,6 +21,8 @@ import {
   fetchApiRef,
 } from '@backstage/core-plugin-api';
 
+import { createCardExtension } from '@backstage/plugin-home-react';
+import { homeWidget } from './homeWidget';
 import { rootRouteRef } from './routes';
 import { notificationsApiRef } from './api/NotificationsApi';
 import { NotificationsClient } from './api';
@@ -49,4 +51,12 @@ export const NotificationsPage = notificationsPlugin.provide(
       import('./components/NotificationsPage').then(m => m.NotificationsPage),
     mountPoint: rootRouteRef,
   }),
+);
+
+/**
+ * Home page card showing the signed-in user's five newest unread notifications.
+ * @public
+ */
+export const HomePageNotifications = notificationsPlugin.provide(
+  createCardExtension(homeWidget),
 );

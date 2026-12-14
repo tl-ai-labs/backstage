@@ -15,13 +15,15 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import throttle from 'lodash/throttle';
 import {
   Content,
+  Link,
   PageWithHeader,
   ResponseErrorPanel,
 } from '@backstage/core-components';
-import { Grid } from '@backstage/ui';
+import { Grid, Text } from '@backstage/ui';
 import { useSignal } from '@backstage/plugin-signals-react';
 import { useTranslationRef } from '@backstage/core-plugin-api/alpha';
 import { notificationsTranslationRef } from '../../translation';
@@ -65,6 +67,32 @@ export type NotificationsPageProps = {
   typeLink?: string;
 };
 
+// A linked notification may have been read or moved to a later page.
+function LinkedNotification({ id }: { id: string }) {
+  const { t } = useTranslationRef(notificationsTranslationRef);
+  const { value, error } = useNotificationsApi(
+    api => api.getNotification(id),
+    [id],
+  );
+  if (error) {
+    return (
+      <Text role="alert">{t('sidebar.errors.fetchNotificationFailed')}</Text>
+    );
+  }
+  if (!value) {
+    return null;
+  }
+  const { title, link, description } = value.payload;
+  return (
+    <aside>
+      <mark aria-current="true">
+        {link ? <Link to={link}>{title}</Link> : title}
+      </mark>
+      {description && <Text as="p">{description}</Text>}
+    </aside>
+  );
+}
+
 function NotificationsPageContent(
   props: NotificationsPageProps & { headerVariant: 'legacy' | 'bui' },
 ) {
@@ -80,6 +108,8 @@ function NotificationsPageContent(
     headerVariant,
   } = props;
 
+  const [searchParams] = useSearchParams();
+  const highlightedId = searchParams.get('id') || undefined;
   const [refresh, setRefresh] = useState(false);
   const { lastSignal } = useSignal('notifications');
   const [unreadOnly, setUnreadOnly] = useState<boolean | undefined>(true);
@@ -209,7 +239,13 @@ function NotificationsPageContent(
           />
         </Grid.Item>
         <Grid.Item colSpan="10">
+          {highlightedId &&
+            notifications &&
+            !notifications.some(n => n.id === highlightedId) && (
+              <LinkedNotification key={highlightedId} id={highlightedId} />
+            )}
           <NotificationsTable
+            highlightedId={highlightedId}
             title={tableTitle}
             isLoading={loading}
             isUnread={isUnread}

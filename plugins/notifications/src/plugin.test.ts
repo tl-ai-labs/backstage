@@ -13,10 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import frontendPlugin from './alpha';
 import { notificationsPlugin } from './plugin';
 
 describe('notifications', () => {
   it('should export plugin', () => {
     expect(notificationsPlugin).toBeDefined();
+    expect(
+      frontendPlugin.getExtension('home-page-widget:notifications/unread'),
+    ).toBeDefined();
   });
 });
