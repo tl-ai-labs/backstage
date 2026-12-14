@@ -29,8 +29,19 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface ResourceEntityV1alpha1 extends Entity {
+  /**
+   * The version of the catalog descriptor format used for this Resource
+   * entity.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+  /**
+   * Identifies this entity as a `Resource`.
+   */
   kind: 'Resource';
+  /**
+   * The resource's type and owner, with optional references to its system,
+   * dependencies, and dependents.
+   */
   spec: {
     type: string;
     owner: string;

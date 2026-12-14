@@ -25,8 +25,18 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface GroupEntityV1alpha1 extends Entity {
+  /**
+   * The version of the catalog descriptor format used for this Group entity.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+  /**
+   * Identifies this entity as a `Group`.
+   */
   kind: 'Group';
+  /**
+   * The group's type and child group references, with optional profile
+   * information and references to its parent group and members.
+   */
   spec: {
     type: string;
     profile?: {

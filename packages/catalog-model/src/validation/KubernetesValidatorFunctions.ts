@@ -26,6 +26,12 @@ import { CommonValidatorFunctions } from './CommonValidatorFunctions';
  * @see https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/#syntax-and-character-set
  */
 export class KubernetesValidatorFunctions {
+  /**
+   * Checks for a version of 1 to 63 ASCII letters or digits, optionally
+   * preceded by a DNS subdomain and a slash, as in `backstage.io/v1alpha1`.
+   *
+   * @param value - The value to check
+   */
   static isValidApiVersion(value: unknown): boolean {
     return CommonValidatorFunctions.isValidPrefixAndOrSuffix(
       value,
@@ -35,6 +41,11 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks for 1 to 63 ASCII letters or digits, starting with a letter.
+   *
+   * @param value - The value to check
+   */
   static isValidKind(value: unknown): boolean {
     return (
       typeof value === 'string' &&
@@ -44,6 +55,13 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks for a name of 1 to 63 characters that starts and ends with an ASCII
+   * letter or digit. Interior characters may also include hyphens,
+   * underscores, and periods.
+   *
+   * @param value - The value to check
+   */
   static isValidObjectName(value: unknown): boolean {
     return (
       typeof value === 'string' &&
@@ -53,10 +71,22 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks for a DNS label of 1 to 63 lowercase ASCII letters, digits, or
+   * hyphens. The label must start and end with a letter or digit.
+   *
+   * @param value - The value to check
+   */
   static isValidNamespace(value: unknown): boolean {
     return CommonValidatorFunctions.isValidDnsLabel(value);
   }
 
+  /**
+   * Checks for a valid object name optionally preceded by a DNS subdomain and
+   * a slash, as in `example.com/team`.
+   *
+   * @param value - The value to check
+   */
   static isValidLabelKey(value: unknown): boolean {
     return CommonValidatorFunctions.isValidPrefixAndOrSuffix(
       value,
@@ -66,12 +96,23 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks that the label value is an empty string or a valid object name.
+   *
+   * @param value - The value to check
+   */
   static isValidLabelValue(value: unknown): boolean {
     return (
       value === '' || KubernetesValidatorFunctions.isValidObjectName(value)
     );
   }
 
+  /**
+   * Checks for a valid object name optionally preceded by a DNS subdomain and
+   * a slash, as in `backstage.io/source-location`.
+   *
+   * @param value - The value to check
+   */
   static isValidAnnotationKey(value: unknown): boolean {
     return CommonValidatorFunctions.isValidPrefixAndOrSuffix(
       value,
@@ -81,6 +122,11 @@ export class KubernetesValidatorFunctions {
     );
   }
 
+  /**
+   * Checks that the annotation value is a string, including the empty string.
+   *
+   * @param value - The value to check
+   */
   static isValidAnnotationValue(value: unknown): boolean {
     return typeof value === 'string';
   }
