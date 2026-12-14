@@ -273,15 +273,10 @@ function checkReactVersion() {
       paths: [targetPaths.rootDir],
     });
     const reactPkg = require(reactPkgPath);
-    if (reactPkg.version.startsWith('16.')) {
-      console.log(
+    if (parseInt(reactPkg.version, 10) < 18) {
+      console.warn(
         chalk.yellow(
-          `
-⚠️                                                                           ⚠️
-⚠️ You are using React version 16, which is deprecated for use in Backstage. ⚠️
-⚠️ Please upgrade to React 17 by updating your packages/app dependencies.    ⚠️
-⚠️                                                                           ⚠️
-`,
+          `Backstage requires React 18. You are using React ${reactPkg.version}. See https://backstage.io/docs/tutorials/react18-migration/`,
         ),
       );
     }

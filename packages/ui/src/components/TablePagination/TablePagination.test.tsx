@@ -79,9 +79,12 @@ describe('TablePagination', () => {
     );
 
     expect(screen.getByText('1 - 10 of 25')).toBeInTheDocument();
+    const next = screen.getByRole('button', { name: 'Next table page' });
+    expect(next).toBeEnabled();
+    expect(next).toHaveAccessibleDescription('1 - 10 of 25');
     expect(
-      screen.getByRole('button', { name: 'Next table page' }),
-    ).toBeEnabled();
+      screen.getByRole('button', { name: 'Previous table page' }),
+    ).toHaveAccessibleDescription('1 - 10 of 25');
     expect(
       screen.queryByRole('button', { name: /Select table page size/ }),
     ).not.toBeInTheDocument();

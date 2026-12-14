@@ -18,7 +18,7 @@ import {
   PageBlueprint,
   createFrontendPlugin,
 } from '@backstage/frontend-plugin-api';
-import { waitFor, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import { createDevApp } from './createDevApp';
 
 jest.setTimeout(15000);
@@ -86,11 +86,10 @@ describe('createDevApp', () => {
       features: [testPlugin],
     });
 
-    const body = within(document.body);
-    await body.findByText('Test Plugin Page', {}, { timeout: 10000 });
+    await screen.findByText('Test Plugin Page', {}, { timeout: 10000 });
   });
 
-  it('should forward bindRoutes to createApp', async () => {
+  it('should forward bindRoutes to createApp', () => {
     jest.resetModules();
 
     const bindRoutes = jest.fn();
@@ -127,13 +126,12 @@ describe('createDevApp', () => {
       features: ['plugin-feature'] as any,
     });
 
-    await waitFor(() => {
-      expect(createApp).toHaveBeenCalledWith({
-        bindRoutes,
-        features: ['app-plugin-override', 'plugin-feature'],
-      });
-      expect(createRoot).toHaveBeenCalledWith(root);
+    expect(createApp).toHaveBeenCalledWith({
+      bindRoutes,
+      features: ['app-plugin-override', 'plugin-feature'],
     });
+    expect(createRoot).toHaveBeenCalledWith(root);
+    expect(render).toHaveBeenCalledTimes(1);
 
     const renderedNode = render.mock.calls[0][0] as any;
     expect(renderedNode.props.children).toHaveLength(2);
@@ -145,49 +143,5 @@ describe('createDevApp', () => {
     expect(() => createDevApp({ features: [] })).toThrow(
       "Could not find the dev app root element '#root'; make sure your dev entry HTML contains a root element with that id.",
     );
-  });
-
-  it('should fall back to legacy react-dom rendering when createRoot is unavailable', async () => {
-    jest.resetModules();
-    delete process.env.HAS_REACT_DOM_CLIENT;
-
-    const createApp = jest.fn(() => ({
-      createRoot: () => <div>Test App Root</div>,
-    }));
-    const render = jest.fn();
-
-    jest.doMock('@backstage/frontend-defaults', () => ({
-      createApp,
-    }));
-    jest.doMock('@backstage/plugin-app', () => ({
-      __esModule: true,
-      default: {
-        withOverrides: jest.fn(() => 'app-plugin-override'),
-        getExtension: jest.fn(() => ({
-          override: jest.fn(() => 'disabled-sign-in-page'),
-        })),
-      },
-    }));
-    jest.doMock('react-dom', () => ({
-      __esModule: true,
-      render,
-    }));
-
-    const root = document.createElement('div');
-    root.id = 'root';
-    document.body.appendChild(root);
-
-    const isolatedCreateDevApp = loadCreateDevAppIsolated();
-    isolatedCreateDevApp({
-      features: ['plugin-feature'] as any,
-    });
-
-    await waitFor(() => {
-      expect(render).toHaveBeenCalled();
-      expect(createApp).toHaveBeenCalledWith({
-        bindRoutes: undefined,
-        features: ['app-plugin-override', 'plugin-feature'],
-      });
-    });
   });
 });
