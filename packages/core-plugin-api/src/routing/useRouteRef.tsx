@@ -106,19 +106,28 @@ export function useRouteRef<Params extends AnyParams>(
 
   const resolver = versionedContext?.atVersion(1);
 
+  const pendingRoutes = routeResolutionApi?.getPendingRoutes?.();
   const newRouteFunc = useMemo(() => {
     if (!routeResolutionApi) {
       return null;
     }
 
+    let link;
     try {
-      return routeResolutionApi?.resolve(routeRef, {
+      link = routeResolutionApi.resolve(routeRef, {
         sourcePath: pathname,
       });
     } catch {
       return null;
     }
-  }, [routeResolutionApi, routeRef, pathname]);
+
+    // Legacy callers expect a callable link for required routes. Let React
+    // retry missing routes once the app has installed the final route table.
+    if (!link && pendingRoutes) {
+      throw pendingRoutes;
+    }
+    return link;
+  }, [routeResolutionApi, routeRef, pathname, pendingRoutes]);
 
   const legacyRouteFunc = useMemo(
     () => resolver && resolver.resolve(routeRef, { pathname }),

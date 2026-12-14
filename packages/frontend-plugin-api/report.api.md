@@ -2069,6 +2069,7 @@ export interface RouteRef<
 
 // @public (undocumented)
 export interface RouteResolutionApi {
+  getPendingRoutes?(): Promise<void> | undefined;
   // (undocumented)
   resolve<TParams extends AnyRouteRefParams>(
     anyRouteRef:
