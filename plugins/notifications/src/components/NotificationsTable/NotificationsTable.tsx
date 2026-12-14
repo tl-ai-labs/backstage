@@ -48,6 +48,10 @@ import { NotificationDescription } from './NotificationDescription';
 
 import styles from './NotificationsTable.module.css';
 
+function scrollToHighlight(element: HTMLElement | null) {
+  element?.scrollIntoView?.({ block: 'nearest' });
+}
+
 const ThrottleDelayMs = 1000;
 
 /** @public */
@@ -55,6 +59,8 @@ export type NotificationsTableProps = Pick<
   TableProps,
   'onPageChange' | 'onRowsPerPageChange' | 'page' | 'totalCount' | 'title'
 > & {
+  /** Highlight the notification opened from a deep link. */
+  highlightedId?: string;
   markAsReadOnLinkOpen?: boolean;
   isLoading?: boolean;
   isUnread: boolean;
@@ -67,6 +73,7 @@ export type NotificationsTableProps = Pick<
 /** @public */
 export const NotificationsTable = ({
   title,
+  highlightedId,
   markAsReadOnLinkOpen,
   isLoading,
   notifications = [],
@@ -197,7 +204,14 @@ export const NotificationsTable = ({
           true /* Keep sorting&filtering on backend due to pagination. */,
         cellStyle: { paddingLeft: 0 },
         render: (notification: Notification) => {
-          // Compact content
+          const titleContent =
+            notification.id === highlightedId ? (
+              <mark aria-current="true" ref={scrollToHighlight}>
+                {notification.payload.title}
+              </mark>
+            ) : (
+              notification.payload.title
+            );
           return (
             <Flex gap="4" align="center">
               <div className={styles.severityItem}>
@@ -214,10 +228,10 @@ export const NotificationsTable = ({
                         }
                       }}
                     >
-                      {notification.payload.title}
+                      {titleContent}
                     </Link>
                   ) : (
-                    notification.payload.title
+                    titleContent
                   )}
                 </Text>
                 {notification.payload.description ? (
@@ -290,6 +304,7 @@ export const NotificationsTable = ({
     onMarkAllRead,
     onNotificationsSelectChange,
     markAsReadOnLinkOpen,
+    highlightedId,
   ]);
 
   return (

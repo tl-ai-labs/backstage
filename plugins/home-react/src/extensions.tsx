@@ -17,9 +17,9 @@
 import { useState, Suspense } from 'react';
 import IconButton from '@material-ui/core/IconButton';
 import SettingsIcon from '@material-ui/icons/Settings';
-import { InfoCard } from '@backstage/core-components';
+import { InfoCard, Progress } from '@backstage/core-components';
 import { SettingsModal } from './components';
-import { createReactExtension, useApp } from '@backstage/core-plugin-api';
+import { createReactExtension } from '@backstage/core-plugin-api';
 import { RJSFSchema, UiSchema } from '@rjsf/utils';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
 import { homeReactTranslationRef } from './translation';
@@ -121,6 +121,18 @@ type CardExtensionComponentProps<T> = CardExtensionProps<T> &
     overrideTitle?: string;
   };
 
+function SettingsButton({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslationRef(homeReactTranslationRef);
+  return (
+    <IconButton
+      onClick={onClick}
+      aria-label={t('cardExtension.settingsButtonTitle')}
+    >
+      <SettingsIcon />
+    </IconButton>
+  );
+}
+
 export function CardExtension<T>(props: CardExtensionComponentProps<T>) {
   const {
     Renderer,
@@ -132,10 +144,7 @@ export function CardExtension<T>(props: CardExtensionComponentProps<T>) {
     title,
     ...childProps
   } = props;
-  const app = useApp();
-  const { Progress } = app.getComponents();
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const { t } = useTranslationRef(homeReactTranslationRef);
 
   if (Renderer) {
     return (
@@ -159,13 +168,7 @@ export function CardExtension<T>(props: CardExtensionComponentProps<T>) {
     ...(title && { title }),
     ...(Settings && !isCustomizable
       ? {
-          action: (
-            <IconButton onClick={() => setSettingsOpen(true)}>
-              <SettingsIcon>
-                {t('cardExtension.settingsButtonTitle')}
-              </SettingsIcon>
-            </IconButton>
-          ),
+          action: <SettingsButton onClick={() => setSettingsOpen(true)} />,
         }
       : {}),
     ...(Actions

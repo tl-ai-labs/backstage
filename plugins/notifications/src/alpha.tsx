@@ -21,6 +21,8 @@ import {
   discoveryApiRef,
   fetchApiRef,
 } from '@backstage/frontend-plugin-api';
+import { HomePageWidgetBlueprint } from '@backstage/plugin-home-react/alpha';
+import { homeWidget } from './homeWidget';
 import { RiNotification3Line } from '@remixicon/react';
 import { rootRouteRef } from './routes';
 import { NotificationsClient, notificationsApiRef } from './api';
@@ -46,6 +48,11 @@ const api = ApiBlueprint.make({
     }),
 });
 
+const unreadWidget = HomePageWidgetBlueprint.make({
+  name: 'unread',
+  params: homeWidget,
+});
+
 /** @alpha */
 export default createFrontendPlugin({
   pluginId: 'notifications',
@@ -56,7 +63,7 @@ export default createFrontendPlugin({
     root: rootRouteRef,
   },
   // TODO(Rugvip): Nav item (i.e. NotificationsSidebarItem) currently needs to be installed manually
-  extensions: [page, api],
+  extensions: [page, api, unreadWidget],
 });
 
 import { notificationsTranslationRef as _notificationsTranslationRef } from './translation';
