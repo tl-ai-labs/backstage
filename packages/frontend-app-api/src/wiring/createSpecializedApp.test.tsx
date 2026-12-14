@@ -22,6 +22,8 @@ import {
   createFrontendPlugin,
   createFrontendModule,
   ApiBlueprint,
+  AppRootElementBlueprint,
+  PageBlueprint,
   createApiRef,
   createRouteRef,
   createExternalRouteRef,
@@ -41,6 +43,8 @@ import {
 import { mockApis, TestApiRegistry } from '@backstage/test-utils';
 import {
   configApiRef,
+  createRouteRef as createLegacyRouteRef,
+  useRouteRef as useLegacyRouteRef,
   featureFlagsApiRef,
   IdentityApi,
   identityApiRef,
@@ -1657,7 +1661,7 @@ describe('createSpecializedApp', () => {
       expect(screen.getByText('Flagged Layout')).toBeInTheDocument();
     });
 
-    it('should defer conditional app root elements until finalize', async () => {
+    function createSignInExtension() {
       const identityApi = {
         getProfileInfo: async () => ({ displayName: 'Test User' }),
         getBackstageIdentity: async () => ({
@@ -1668,6 +1672,80 @@ describe('createSpecializedApp', () => {
         getCredentials: async () => ({ token: 'token' }),
         signOut: async () => {},
       };
+      return appPluginOriginal.getExtension('sign-in-page:app').override({
+        factory: () => {
+          function SignInPage(props: {
+            onSignInSuccess(identity: IdentityApi): void;
+          }) {
+            useEffect(() => {
+              props.onSignInSuccess(identityApi);
+            }, [props]);
+            return <div>Custom Sign In</div>;
+          }
+
+          return [signInPageComponentDataRef(SignInPage)];
+        },
+      });
+    }
+
+    it('should resolve page links in mounted root elements after finalization', async () => {
+      const routeRef = createLegacyRouteRef({ id: 'announcements' });
+      function Banner() {
+        const link = useRouteRef(routeRef);
+        return link ? (
+          <a href={link()}>Announcements</a>
+        ) : (
+          <span>Loading announcements</span>
+        );
+      }
+      function LegacyBanner() {
+        const link = useLegacyRouteRef(routeRef);
+        return <a href={link()}>Legacy announcements</a>;
+      }
+
+      const preparedApp = prepareSpecializedApp({
+        features: [
+          appPluginOriginal.withOverrides({
+            extensions: [createSignInExtension()],
+          }),
+          createFrontendPlugin({
+            pluginId: 'announcements',
+            routes: { root: routeRef },
+            extensions: [
+              PageBlueprint.make({
+                params: {
+                  path: '/announcements',
+                  routeRef,
+                  loader: async () => <div />,
+                },
+              }),
+              AppRootElementBlueprint.make({ params: { element: <Banner /> } }),
+              AppRootElementBlueprint.make({
+                name: 'legacy',
+                params: { element: <LegacyBanner /> },
+              }),
+            ],
+          }),
+        ],
+      });
+
+      renderPreparedBootstrap(preparedApp);
+      expect(
+        await screen.findByText('Loading announcements'),
+      ).toBeInTheDocument();
+      await act(async () => {
+        await waitForFinalizedApp(preparedApp);
+      });
+
+      for (const name of ['Announcements', 'Legacy announcements']) {
+        expect(await screen.findByRole('link', { name })).toHaveAttribute(
+          'href',
+          '/announcements',
+        );
+      }
+    });
+
+    it('should defer conditional app root elements until finalize', async () => {
       const featureFlagsApi = {
         isActive: jest.fn((name: string) => name === 'test-flag'),
         registerFlag: jest.fn(),
@@ -1712,20 +1790,7 @@ describe('createSpecializedApp', () => {
                     factory: () => featureFlagsApi,
                   }),
               }),
-              appPluginOriginal.getExtension('sign-in-page:app').override({
-                factory: () => {
-                  function SignInPage(props: {
-                    onSignInSuccess(identity: IdentityApi): void;
-                  }) {
-                    useEffect(() => {
-                      props.onSignInSuccess(identityApi);
-                    }, [props]);
-                    return <div>Custom Sign In</div>;
-                  }
-
-                  return [signInPageComponentDataRef(SignInPage)];
-                },
-              }),
+              createSignInExtension(),
             ],
           }),
         ],

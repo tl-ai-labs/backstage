@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useReducer } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnyRouteRefParams } from './types';
 import { RouteRef } from './RouteRef';
@@ -26,6 +26,9 @@ import { RouteFunc, routeResolutionApiRef, useApi } from '../apis';
  * React hook for constructing URLs to routes.
  *
  * @remarks
+ *
+ * App root elements can render before page routes are available. In that case
+ * the hook returns `undefined` and re-resolves the route when startup completes.
  *
  * See {@link https://backstage.io/docs/plugins/composability#routing-system}
  *
@@ -42,10 +45,29 @@ export function useRouteRef<TParams extends AnyRouteRefParams>(
   const { pathname } = useLocation();
   const routeResolutionApi = useApi(routeResolutionApiRef);
 
-  const routeFunc = useMemo(
-    () => routeResolutionApi.resolve(routeRef, { sourcePath: pathname }),
-    [routeResolutionApi, routeRef, pathname],
-  );
+  const pendingRoutes = routeResolutionApi.getPendingRoutes?.();
+  const { routeFunc, waitForRoutes } = useMemo(() => {
+    const link = routeResolutionApi.resolve(routeRef, { sourcePath: pathname });
+    return { routeFunc: link, waitForRoutes: link ? undefined : pendingRoutes };
+  }, [routeResolutionApi, routeRef, pathname, pendingRoutes]);
+
+  const [, refresh] = useReducer(n => n + 1, 0);
+
+  useEffect(() => {
+    if (!waitForRoutes) {
+      return undefined;
+    }
+
+    let active = true;
+    waitForRoutes.then(() => {
+      if (active) {
+        refresh();
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [waitForRoutes]);
 
   return routeFunc;
 }

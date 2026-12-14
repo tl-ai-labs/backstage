@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { renderHook } from '@testing-library/react';
+import { createDeferred } from '@backstage/types';
+import { act, renderHook } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 import { MemoryRouter, Router } from 'react-router-dom';
 import { createVersionedContextForTesting } from '@backstage/version-bridge';
@@ -77,6 +78,34 @@ describe('v1 consumer', () => {
         sourcePath: '/my-page',
       }),
     );
+  });
+
+  it('retries an unavailable route only once when startup completes', async () => {
+    const ready = createDeferred();
+    const routeRef = createRouteRef();
+    const api = {
+      getPendingRoutes: jest.fn<Promise<void> | undefined, []>(() => ready),
+      resolve: jest.fn(() => undefined),
+    };
+
+    const { result, rerender } = renderHook(() => useRouteRef(routeRef), {
+      wrapper: ({ children }: PropsWithChildren<{}>) => (
+        <TestApiProvider apis={[[routeResolutionApiRef, api]]}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </TestApiProvider>
+      ),
+    });
+
+    expect(result.current).toBeUndefined();
+    expect(api.resolve).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      api.getPendingRoutes.mockReturnValue(undefined);
+      ready.resolve();
+    });
+    expect(result.current).toBeUndefined();
+    expect(api.resolve).toHaveBeenCalledTimes(2);
+    rerender();
+    expect(api.resolve).toHaveBeenCalledTimes(2);
   });
 
   it('should ignore missing routes', () => {

@@ -45,6 +45,12 @@ export type RouteFunc<TParams extends AnyRouteRefParams> = (
  * @public
  */
 export interface RouteResolutionApi {
+  /**
+   * While the app is starting, returns a stable promise that resolves once
+   * the final routes are installed. Returns `undefined` after finalization.
+   */
+  getPendingRoutes?(): Promise<void> | undefined;
+
   resolve<TParams extends AnyRouteRefParams>(
     anyRouteRef:
       | RouteRef<TParams>

@@ -35,6 +35,7 @@ import {
   type ExtensionFactoryMiddleware,
   type IdentityApi,
 } from '@backstage/frontend-plugin-api';
+import { createDeferred, DeferredPromise } from '@backstage/types';
 import { matchRoutes } from 'react-router-dom';
 // eslint-disable-next-line @backstage/no-relative-monorepo-imports
 import { AppIdentityProxy } from '../../../core-app-api/src/apis/implementations/IdentityApi/AppIdentityProxy';
@@ -111,6 +112,7 @@ export class AppTreeApiProxy implements AppTreeApi {
 
 // Helps delay callers from reaching out to the API before the app tree has been materialized
 export class RouteResolutionApiProxy implements RouteResolutionApi {
+  #pendingRoutes: DeferredPromise | undefined = createDeferred();
   #delegate: RouteResolutionApi | undefined;
   #routeObjects: BackstageRouteObject[] | undefined;
 
@@ -157,6 +159,15 @@ export class RouteResolutionApiProxy implements RouteResolutionApi {
     this.#routeObjects = routeInfo.routeObjects;
 
     return routeInfo;
+  }
+
+  getPendingRoutes(): Promise<void> | undefined {
+    return this.#pendingRoutes;
+  }
+
+  finalize() {
+    this.#pendingRoutes?.resolve();
+    this.#pendingRoutes = undefined;
   }
 
   getRouteObjects() {
