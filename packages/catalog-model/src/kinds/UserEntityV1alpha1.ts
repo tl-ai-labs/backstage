@@ -25,8 +25,17 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface UserEntityV1alpha1 extends Entity {
+  /**
+   * The version of the catalog descriptor format used for this User entity.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+  /**
+   * Identifies this entity as a `User`.
+   */
   kind: 'User';
+  /**
+   * The user's optional profile and references to the groups they belong to.
+   */
   spec: {
     profile?: {
       displayName?: string;

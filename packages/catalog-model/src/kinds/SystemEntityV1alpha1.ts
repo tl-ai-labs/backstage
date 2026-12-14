@@ -29,8 +29,17 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface SystemEntityV1alpha1 extends Entity {
+  /**
+   * The version of the catalog descriptor format used for this System entity.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+  /**
+   * Identifies this entity as a `System`.
+   */
   kind: 'System';
+  /**
+   * The system's owner, optional domain reference, and optional system type.
+   */
   spec: {
     owner: string;
     domain?: string;

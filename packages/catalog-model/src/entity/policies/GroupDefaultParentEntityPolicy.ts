@@ -48,6 +48,10 @@ export class GroupDefaultParentEntityPolicy implements EntityPolicy {
     });
   }
 
+  /**
+   * Sets `spec.parent` in place for a `Group` without a parent, unless the
+   * group itself is the configured parent. Returns the original entity.
+   */
   async enforce(entity: Entity): Promise<Entity> {
     if (entity.kind !== 'Group') {
       return entity;

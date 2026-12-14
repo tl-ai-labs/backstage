@@ -29,8 +29,20 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface ComponentEntityV1alpha1 extends Entity {
+  /**
+   * The version of the catalog descriptor format used for this Component
+   * entity.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+  /**
+   * Identifies this entity as a `Component`.
+   */
   kind: 'Component';
+  /**
+   * The component's type, lifecycle, and owner, with optional references to
+   * its parent component, system, dependencies, dependents, and the APIs it
+   * provides or consumes.
+   */
   spec: {
     type: string;
     lifecycle: string;

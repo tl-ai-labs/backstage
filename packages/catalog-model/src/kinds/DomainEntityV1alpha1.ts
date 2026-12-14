@@ -29,8 +29,17 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface DomainEntityV1alpha1 extends Entity {
+  /**
+   * The version of the catalog descriptor format used for this Domain entity.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+  /**
+   * Identifies this entity as a `Domain`.
+   */
   kind: 'Domain';
+  /**
+   * The domain's owner, optional parent domain, and optional domain type.
+   */
   spec: {
     owner: string;
     subdomainOf?: string;

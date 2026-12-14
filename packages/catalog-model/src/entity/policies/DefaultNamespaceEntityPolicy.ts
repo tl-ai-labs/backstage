@@ -31,6 +31,10 @@ export class DefaultNamespaceEntityPolicy implements EntityPolicy {
     this.namespace = namespace;
   }
 
+  /**
+   * Returns the entity unchanged if it has a namespace. If the namespace is
+   * omitted, returns a copy with the configured default namespace.
+   */
   async enforce(entity: Entity): Promise<Entity> {
     if (entity.metadata.namespace) {
       return entity;

@@ -25,8 +25,19 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface LocationEntityV1alpha1 extends Entity {
+  /**
+   * The version of the catalog descriptor format used for this Location
+   * entity.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+  /**
+   * Identifies this entity as a `Location`.
+   */
   kind: 'Location';
+  /**
+   * The location type, targets from which to read catalog data, and whether
+   * those targets must exist. Relative targets resolve against this location.
+   */
   spec: {
     type?: string;
     target?: string;

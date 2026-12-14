@@ -22,19 +22,25 @@ import { Entity } from '../Entity';
 import { EntityPolicy } from './types';
 
 /**
- * Ensures that the entity spec is valid according to a schema.
+ * Validates the entity envelope against the shared entity schema.
  *
  * @remarks
  *
  * This should be the first policy in the list, to ensure that other downstream
- * policies can work with a structure that is at least valid in therms of the
- * typescript type.
+ * policies can work with a structure that is at least valid in terms of the
+ * TypeScript type.
  *
  * @public
  */
 export class SchemaValidEntityPolicy implements EntityPolicy {
   private validate: ValidateFunction<Entity> | undefined;
 
+  /**
+   * Returns the entity unchanged if it matches the shared entity schema, or
+   * rejects with the first validation error. The schema requires `spec` to be
+   * an object when present and leaves its contents to kind-specific
+   * validators.
+   */
   async enforce(entity: Entity): Promise<Entity> {
     if (!this.validate) {
       const ajv = new Ajv({ allowUnionTypes: true });

@@ -29,8 +29,17 @@ import { ajvCompiledJsonSchemaValidator } from './util';
  * @public
  */
 export interface ApiEntityV1alpha1 extends Entity {
+  /**
+   * The version of the catalog descriptor format used for this API entity.
+   */
   apiVersion: 'backstage.io/v1alpha1' | 'backstage.io/v1beta1';
+  /**
+   * Identifies this entity as an `API`.
+   */
   kind: 'API';
+  /**
+   * The API definition, its format, lifecycle, owner, and optional system.
+   */
   spec: {
     type: string;
     lifecycle: string;
