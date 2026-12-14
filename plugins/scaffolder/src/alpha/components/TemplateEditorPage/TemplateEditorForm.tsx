@@ -13,12 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useApiHolder } from '@backstage/core-plugin-api';
 import { JsonObject, JsonValue } from '@backstage/types';
 import { makeStyles } from '@material-ui/core/styles';
 import Paper from '@material-ui/core/Paper';
 import Typography from '@material-ui/core/Typography';
-import { Component, ReactNode, useMemo, useState } from 'react';
+import { Component, ReactNode, useState } from 'react';
 import useDebounce from 'react-use/esm/useDebounce';
 import yaml from 'yaml';
 import { useTranslationRef } from '@backstage/frontend-plugin-api';
@@ -28,10 +27,7 @@ import {
   FieldExtensionOptions,
   FormProps,
 } from '@backstage/plugin-scaffolder-react';
-import {
-  Stepper,
-  createAsyncValidators,
-} from '@backstage/plugin-scaffolder-react/alpha';
+import { Stepper } from '@backstage/plugin-scaffolder-react/alpha';
 import { useDryRun } from './DryRunContext';
 import { useDirectoryEditor } from './DirectoryEditorContext';
 
@@ -101,16 +97,9 @@ export function TemplateEditorForm(props: TemplateEditorFormProps) {
     layouts = [],
   } = props;
   const classes = useStyles();
-  const apiHolder = useApiHolder();
   const { t } = useTranslationRef(scaffolderTranslationRef);
 
   const [steps, setSteps] = useState<TemplateParameterSchema['steps']>();
-
-  const fields = useMemo(() => {
-    return Object.fromEntries(
-      fieldExtensions.map(({ name, component }) => [name, component]),
-    );
-  }, [fieldExtensions]);
 
   useDebounce(
     () => {
@@ -148,10 +137,6 @@ export function TemplateEditorForm(props: TemplateEditorFormProps) {
           return;
         }
 
-        const fieldValidators = Object.fromEntries(
-          fieldExtensions.map(({ name, validation }) => [name, validation]),
-        );
-
         setErrorText();
         setSteps(
           parameters.flatMap(param =>
@@ -160,9 +145,6 @@ export function TemplateEditorForm(props: TemplateEditorFormProps) {
                   {
                     title: String(param.title),
                     schema: param,
-                    validate: createAsyncValidators(param, fieldValidators, {
-                      apiHolder,
-                    }),
                   },
                 ]
               : [],
@@ -173,7 +155,7 @@ export function TemplateEditorForm(props: TemplateEditorFormProps) {
       }
     },
     250,
-    [contentIsSpec, content, apiHolder],
+    [contentIsSpec, content],
   );
 
   return (
@@ -184,7 +166,6 @@ export function TemplateEditorForm(props: TemplateEditorFormProps) {
             <Stepper
               manifest={{ steps, title: 'Template Editor' }}
               extensions={fieldExtensions}
-              components={fields}
               onCreate={async options => {
                 await onDryRun?.(options);
               }}

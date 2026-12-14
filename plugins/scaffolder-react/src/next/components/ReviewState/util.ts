@@ -67,7 +67,7 @@ export function findSchemaForKey(
       data,
     });
 
-    if (!!res) {
+    if (res && res.type !== 'error') {
       return step;
     }
   }

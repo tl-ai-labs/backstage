@@ -56,6 +56,7 @@ import {
 } from './createAsyncValidators';
 import { ErrorListTemplate } from './ErrorListTemplate';
 import * as FieldOverrides from './FieldOverrides';
+import { resolveSteps } from './resolveSteps';
 import { hasErrors } from './utils';
 
 const validator = customizeValidator();
@@ -126,13 +127,18 @@ export const Stepper = (stepperProps: StepperProps) => {
     reviewButtonText = t('stepper.reviewButtonText'),
   } = components;
   const analytics = useAnalytics();
-  const { presentation, steps } = useTemplateSchema(props.manifest);
+  const { presentation, steps: templates } = useTemplateSchema(props.manifest);
   const apiHolder = useApiHolder();
   const [activeStep, setActiveStep] = useState(0);
   const [isValidating, setIsValidating] = useState(false);
   const [initialState] = useFormDataFromQuery(props.initialState);
-  const [stepsState, setStepsState] =
-    useState<Record<string, JsonValue>>(initialState);
+  const [draft, setDraft] = useState<Record<string, JsonValue>>(initialState);
+
+  const {
+    steps,
+    stepData,
+    formData: stepsState,
+  } = resolveSteps(templates, draft, validator, activeStep);
 
   const [errors, setErrors] = useState<undefined | FormValidation>();
   const styles = useStyles();
@@ -184,11 +190,11 @@ export const Stepper = (stepperProps: StepperProps) => {
 
   const handleChange = useCallback(
     (e: IChangeEvent) => {
-      setStepsState(current => {
+      setDraft(current => {
         return { ...current, ...e.formData };
       });
     },
-    [setStepsState],
+    [setDraft],
   );
 
   const handleNext = useCallback(
@@ -200,7 +206,7 @@ export const Stepper = (stepperProps: StepperProps) => {
 
       const returnedValidation = await validation(formData);
 
-      setStepsState(current => ({
+      setDraft(current => ({
         ...current,
         ...formData,
       }));
@@ -293,7 +299,7 @@ export const Stepper = (stepperProps: StepperProps) => {
             key={activeStep}
             validator={validator}
             extraErrors={errors as unknown as ErrorSchema}
-            formData={stepsState}
+            formData={stepData}
             formContext={{ ...propFormContext, formData: stepsState }}
             schema={currentStep.schema}
             uiSchema={mergedUiSchema}

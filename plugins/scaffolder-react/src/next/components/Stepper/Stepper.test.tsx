@@ -16,7 +16,7 @@
 import { renderInTestApp } from '@backstage/test-utils';
 import { JsonValue } from '@backstage/types';
 import type { RJSFValidationError } from '@rjsf/utils';
-import { act, fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { useEffect } from 'react';
 
 import { FieldExtensionComponentProps } from '../../../extensions';
@@ -168,9 +168,124 @@ describe('Stepper', () => {
     );
   });
 
-  // This test is currently broken, and needs rethinking how we fix this.
-  // eslint-disable-next-line jest/no-disabled-tests
-  it.skip('should omit properties that are no longer pertinent to the current step', async () => {
+  it.each(['dependencies', 'if', 'oneOf'] as const)(
+    'uses earlier answers for %s, validation, review and creation',
+    async keyword => {
+      const sdkFields = {
+        properties: { sdk: { type: 'string', title: 'SDK identifier' } },
+        required: ['sdk'],
+      };
+      const condition = {
+        if: { properties: { mobile: { const: true } }, required: ['mobile'] },
+        then: sdkFields,
+      };
+      const conditions = {
+        if: condition,
+        dependencies: { dependencies: { mobile: { allOf: [condition] } } },
+        oneOf: {
+          dependencies: {
+            mobile: {
+              oneOf: [
+                {
+                  properties: {
+                    mobile: { const: true },
+                    ...sdkFields.properties,
+                  },
+                  required: sdkFields.required,
+                },
+                { properties: { mobile: { const: false } } },
+              ],
+            },
+          },
+        },
+      };
+      const manifest: TemplateParameterSchema = {
+        title: 'SDK',
+        steps: [
+          {
+            title: 'Platform',
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                mobile: {
+                  type: 'boolean',
+                  title: 'Mobile SDK',
+                  default: false,
+                },
+              },
+            },
+          },
+          {
+            title: 'Details',
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              properties: { name: { type: 'string', title: 'Project' } },
+              ...conditions[keyword],
+            },
+          },
+        ],
+      };
+      const onCreate = jest.fn();
+      await renderInTestApp(
+        <SecretsContextProvider>
+          <Stepper
+            manifest={manifest}
+            extensions={[]}
+            onCreate={onCreate}
+            formProps={{ noHtml5Validate: true }}
+          />
+        </SecretsContextProvider>,
+      );
+      const click = async (name: string) => {
+        fireEvent.click(await screen.findByRole('button', { name }));
+      };
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Mobile SDK' }));
+      await click('Next');
+      const sdk = await screen.findByRole('textbox', {
+        name: /SDK identifier/,
+      });
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+      await click('Review');
+      expect(
+        await screen.findByText(
+          /^must have required property 'SDK identifier'/i,
+        ),
+      ).toBeInTheDocument();
+      fireEvent.change(sdk, { target: { value: 'my-sdk' } });
+      fireEvent.change(screen.getByRole('textbox', { name: 'Project' }), {
+        target: { value: 'Test' },
+      });
+      await click('Review');
+      expect(await screen.findByText('my-sdk')).toBeInTheDocument();
+      expect(screen.getByText('SDK identifier')).toBeInTheDocument();
+
+      await click('Back');
+      expect(
+        await screen.findByRole('textbox', { name: /SDK identifier/ }),
+      ).toHaveValue('my-sdk');
+      await click('Back');
+      fireEvent.click(
+        await screen.findByRole('checkbox', { name: 'Mobile SDK' }),
+      );
+      await click('Next');
+      expect(
+        await screen.findByRole('textbox', { name: 'Project' }),
+      ).toHaveValue('Test');
+      expect(
+        screen.queryByRole('textbox', { name: /SDK identifier/ }),
+      ).not.toBeInTheDocument();
+      await click('Review');
+      expect(await screen.findByText('Test')).toBeInTheDocument();
+      expect(screen.queryByText('my-sdk')).not.toBeInTheDocument();
+      expect(screen.queryByText('SDK identifier')).not.toBeInTheDocument();
+      await click('Create');
+      expect(onCreate).toHaveBeenCalledWith({ mobile: false, name: 'Test' });
+    },
+  );
+
+  it('should omit properties that are no longer pertinent to the current step', async () => {
     const manifest: TemplateParameterSchema = {
       title: 'Conditional Input Form',
       steps: [
