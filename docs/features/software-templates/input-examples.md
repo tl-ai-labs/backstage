@@ -289,6 +289,49 @@ parameters:
                 - lastName
 ```
 
+### Show fields based on an earlier step
+
+You can use an answer from an earlier form step in a later step's `if` condition
+or as a key in `dependencies`. Declare the controlling field only in the step
+where you ask the question.
+
+In this example, selecting **Is this a mobile SDK?** makes **SDK identifier**
+visible and required in **Project details**. If the user goes back and clears
+the checkbox, the wizard omits the identifier from **Review** and from the
+values submitted when the user selects **Create**.
+
+```yaml
+parameters:
+  - title: Platform
+    properties:
+      mobile:
+        title: Is this a mobile SDK?
+        type: boolean
+        default: false
+
+  - title: Project details
+    properties:
+      name:
+        title: Project name
+        type: string
+    if:
+      required: [mobile]
+      properties:
+        mobile:
+          const: true
+    then:
+      properties:
+        sdk:
+          title: SDK identifier
+          type: string
+      required: [sdk]
+```
+
+The `required` list under `if` prevents a missing answer from matching the
+condition. The `required` list under `then` applies only when the condition
+matches. If you use `dependencies`, remember that both `true` and `false` count
+as answers. Use `if` inside the dependency to check the value.
+
 ### Multiple conditional fields with custom ordering
 
 In this example, we show how to conditionally show multiple fields based on the value of a parameter. The `ui:order` property is used to control the order of the fields in the form.
